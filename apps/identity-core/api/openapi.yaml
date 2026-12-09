@@ -1,0 +1,150 @@
+openapi: 3.1.0
+info:
+  title: IAM Platform identity API
+  version: 0.1.0
+  description: |
+    The one API the product uses for identity (ADR 0002). It is served the same
+    way whichever engine runs behind it (Keycloak or the own core). The Go
+    interface `identity.Engine` in apps/identity-core/identity is the source of
+    truth; this file describes it over HTTP.
+
+    Every error response has the Error body. `code` is stable and machine
+    readable; `message` is for people.
+servers:
+  - url: http://localhost:8081
+paths:
+  /v1/users:
+    post:
+      operationId: createUser
+      summary: Create a user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewUser' }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
+        '400': { $ref: '#/components/responses/InvalidArgument' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/Error' }
+  /v1/users/{userId}:
+    get:
+      operationId: getUser
+      summary: Get one user
+      parameters: [ { $ref: '#/components/parameters/UserId' } ]
+      responses:
+        '200': { description: The user, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        default: { $ref: '#/components/responses/Error' }
+  /v1/users/{userId}/roles:
+    get:
+      operationId: userRoles
+      summary: List the roles granted directly to a user, sorted by name
+      parameters: [ { $ref: '#/components/parameters/UserId' } ]
+      responses:
+        '200':
+          description: Role names
+          content: { application/json: { schema: { type: object, required: [roles], properties: { roles: { type: array, items: { type: string } } } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: assignRole
+      summary: Grant a role (idempotent)
+      parameters: [ { $ref: '#/components/parameters/UserId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [role], properties: { role: { type: string, pattern: '^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,63}$' } } }
+      responses:
+        '204': { description: Granted (or already granted) }
+        '400': { $ref: '#/components/responses/InvalidArgument' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        default: { $ref: '#/components/responses/Error' }
+  /v1/audit-events:
+    get:
+      operationId: auditEvents
+      summary: Audit events, newest first
+      parameters:
+        - { name: userId, in: query, schema: { type: string } }
+        - { name: type, in: query, description: Repeat to match any of several types, schema: { type: array, items: { $ref: '#/components/schemas/AuditEventType' } }, style: form, explode: true }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 1000, default: 100 } }
+      responses:
+        '200':
+          description: Events
+          content: { application/json: { schema: { type: object, required: [events], properties: { events: { type: array, items: { $ref: '#/components/schemas/AuditEvent' } } } } } }
+        '400': { $ref: '#/components/responses/InvalidArgument' }
+        default: { $ref: '#/components/responses/Error' }
+  /v1/login/start:
+    post:
+      operationId: startLogin
+      summary: Get the authorization URL for an OpenID Connect code flow with PKCE (S256)
+      description: The caller creates and keeps the PKCE verifier, state and nonce; it sends only the challenge.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200': { description: Where to send the browser, content: { application/json: { schema: { type: object, required: [authorizationUrl], properties: { authorizationUrl: { type: string, format: uri } } } } } }
+        '400': { $ref: '#/components/responses/InvalidArgument' }
+        default: { $ref: '#/components/responses/Error' }
+components:
+  parameters:
+    UserId: { name: userId, in: path, required: true, schema: { type: string } }
+  schemas:
+    NewUser:
+      type: object
+      required: [username, email]
+      properties:
+        username: { type: string, pattern: '^[a-z0-9][a-z0-9._-]{1,62}$' }
+        email: { type: string, format: email }
+        firstName: { type: string, maxLength: 100 }
+        lastName: { type: string, maxLength: 100 }
+        enabled: { type: boolean, default: false }
+    User:
+      type: object
+      required: [id, username, email, enabled, createdAt]
+      properties:
+        id: { type: string }
+        username: { type: string }
+        email: { type: string }
+        firstName: { type: string }
+        lastName: { type: string }
+        enabled: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    AuditEventType: { type: string, enum: [LOGIN, LOGIN_ERROR, LOGOUT, USER_CREATED, ROLE_ASSIGNED] }
+    AuditEvent:
+      type: object
+      required: [id, time, type]
+      properties:
+        id: { type: string }
+        time: { type: string, format: date-time }
+        type: { $ref: '#/components/schemas/AuditEventType' }
+        userId: { type: string }
+        ip: { type: string }
+        details: { type: object, additionalProperties: { type: string } }
+    LoginRequest:
+      type: object
+      required: [redirectUri, state, codeChallenge, codeChallengeMethod]
+      properties:
+        redirectUri: { type: string, format: uri, description: 'https, or http only for localhost; no fragment' }
+        state: { type: string, minLength: 16 }
+        nonce: { type: string }
+        codeChallenge: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+        codeChallengeMethod: { type: string, enum: [S256] }
+        scope: { type: string, default: openid, description: Space-separated; must include openid }
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, enum: [invalid_argument, not_found, conflict, unauthenticated, permission_denied, unavailable, internal] }
+        message: { type: string }
+        field: { type: string, description: The input field at fault, for invalid_argument }
+  responses:
+    InvalidArgument: { description: The input is invalid, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    NotFound: { description: The user or role does not exist, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Conflict: { description: Username or email already taken, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Error: { description: Any other error, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
