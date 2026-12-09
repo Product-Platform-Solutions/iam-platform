@@ -111,8 +111,8 @@ The tests assume the intended PKCE public client `iam-web-app` (S256 enforced, e
 | R01 | RFC 6749 6, OIDC Core 12.1 | refresh_token grant returns a new access token; any new ID token verifies and has the same sub | Pass |  |
 | R02 | RFC 6749 6 | a scope broader than the original grant is rejected on refresh (invalid_scope) | Pass | Unverified; ignoring an unknown scope is accepted, granting it is not. |
 | R03 | RFC 6749 6, 10.4 | a refresh token is bound to its client | Pass | Weak: also passes on invalid_client if OTHER_CLIENT_ID does not exist. |
-| R04 | RFC 9700 4.14.2 | public-client refresh tokens are rotated: the superseded token stops working | Fail | Result: fails on default Keycloak 26.6.1. Refresh token revocation (rotation) is off by default; enabling "Revoke Refresh Token" on the realm is the expected fix. |
-| R05 | RFC 9700 4.14.2 | replaying a rotated-out refresh token also invalidates the newer token of that chain (reuse detection) | Fail | Result: fails on default Keycloak 26.6.1. Refresh token revocation (rotation) is off by default; enabling "Revoke Refresh Token" on the realm is the expected fix. |
+| R04 | RFC 9700 4.14.2 | public-client refresh tokens are rotated: the superseded token stops working | Expected pass | Fixed by #71: the realm export now sets revokeRefreshToken=true and refreshTokenMaxReuse=0. Failed on default Keycloak 26.6.1 (rotation off by default); confirm on the next CI run. |
+| R05 | RFC 9700 4.14.2 | replaying a rotated-out refresh token also invalidates the newer token of that chain (reuse detection) | Expected pass | Fixed by #71: the realm export now sets revokeRefreshToken=true and refreshTokenMaxReuse=0. Failed on default Keycloak 26.6.1 (rotation off by default); confirm on the next CI run. |
 | U01 | OIDC Core 5.3.1, RFC 6750 3.1 | userinfo without an access token is rejected with 401 and a Bearer challenge | Pass |  |
 | U02 | RFC 6750 3.1 | userinfo with an invalid access token is rejected with 401 invalid_token | Pass |  |
 | U03 | OIDC Core 5.3.2 | userinfo with a valid access token returns JSON whose sub equals the ID token sub | Pass |  |

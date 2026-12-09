@@ -1,6 +1,8 @@
 {
   "realm": "iam-platform",
   "enabled": true,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
   "displayName": "IAM Platform",
   "sslRequired": "external",
   "registrationAllowed": false,
