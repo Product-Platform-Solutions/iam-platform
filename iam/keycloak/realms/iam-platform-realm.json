@@ -32,7 +32,24 @@
       {"name": "app-readonly", "description": "Read only access"}
     ]
   },
+  "eventsEnabled": true,
+  "adminEventsEnabled": true,
+  "adminEventsDetailsEnabled": false,
   "clients": [
+    {
+      "clientId": "identity-core-admin",
+      "name": "identity-core (service account)",
+      "description": "Used by apps/identity-core's Keycloak adapter. Client credentials only. The secret is for local development; override it everywhere else.",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "local-dev-only-identity-core-secret",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "protocol": "openid-connect"
+    },
     {
       "clientId": "iam-web-app",
       "name": "IAM Web Application",
@@ -51,6 +68,14 @@
     }
   ],
   "users": [
+    {
+      "username": "service-account-identity-core-admin",
+      "enabled": true,
+      "serviceAccountClientId": "identity-core-admin",
+      "clientRoles": {
+        "realm-management": ["manage-users", "view-users", "view-realm", "view-events"]
+      }
+    },
     {
       "username": "testuser",
       "email": "testuser@iamplatform.dev",
