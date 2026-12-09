@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - 'apps/identity-core/**'
+      - 'iam/keycloak/**'
       - '.github/workflows/identity-core.yml'
   push:
     branches: [ develop, main ]
@@ -70,3 +71,29 @@ jobs:
           done
           docker logs ic
           exit 1
+
+  keycloak-adapter:
+    name: Keycloak adapter vs a real Keycloak
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/identity-core/go.mod
+          cache: false
+      - name: Start Keycloak with the realm export
+        working-directory: .
+        run: docker compose -f infra/docker/docker-compose.local.yml up -d keycloak
+      - name: Wait for the realm
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/realms/iam-platform/.well-known/openid-configuration > /dev/null; then exit 0; fi
+            sleep 5
+          done
+          docker compose -f ../../infra/docker/docker-compose.local.yml logs keycloak | tail -n 100
+          exit 1
+      - name: Identity contract against Keycloak
+        env:
+          KEYCLOAK_URL: http://localhost:8080
+        run: go test -count=1 -v ./identity/keycloak -run Real

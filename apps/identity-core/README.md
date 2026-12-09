@@ -20,3 +20,12 @@ curl localhost:8081/readyz    # readiness
 Or without Docker: `go run ./cmd/identity-core` (listens on `:8081`, set `ADDR` to change it).
 
 CI (`.github/workflows/identity-core.yml`) checks the standard-library-only rule, `gofmt`, `go vet`, unit tests with the race detector, a short fuzz run per fuzz target, and that the container starts healthy.
+
+## Engines
+- `identity/memory`: in memory, for tests.
+- `identity/keycloak`: Keycloak's admin REST API, signed in as the `identity-core-admin` service account from the realm export (client credentials). Unit tests run it against a fake Keycloak; CI also runs the full contract against a real one:
+  ```
+  docker compose -f infra/docker/docker-compose.local.yml up -d keycloak   # repo root
+  KEYCLOAK_URL=http://localhost:8080 go test ./identity/keycloak -run Real -v
+  ```
+  The client secret in the realm export is for local development only.
