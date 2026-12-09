@@ -139,3 +139,13 @@ The tests assume the intended PKCE public client `iam-web-app` (S256 enforced, e
 - Spec section numbers come from the author's reading and have not been re-checked by a second person.
 - Several error-code expectations (for example `invalid_request` for a missing parameter) follow RFC 6749 strictly and may differ from Keycloak's actual choice. The first real run decides, and each such case should then be either fixed in the test (if the spec allows both) or recorded as a Keycloak deviation.
 - Cookies are not scoped by path or domain; one origin only.
+
+## Running against either engine
+Everything the suite needs is an environment variable (`tests/oidc-contract/lib/config.js`): `ISSUER`, `CLIENT_ID`, `CLIENT_SECRET`, `REDIRECT_URI`, `TEST_USER`, `TEST_PASSWORD`, `OTHER_CLIENT_ID`, `SCOPE`.
+
+| Engine | Start it (repo root) | `ISSUER` |
+|---|---|---|
+| Keycloak (reference) | `docker compose -f infra/docker/docker-compose.local.yml up -d keycloak` | `http://localhost:8080/realms/iam-platform` |
+| Own core | `docker compose -f infra/docker/docker-compose.local.yml up -d --build identity-core` | `http://localhost:8081` |
+
+CI (`.github/workflows/oidc-contract.yml`) runs both side by side on every pull request that touches the suite, the realm or `apps/identity-core`, and on every push to `develop`. Each engine's counts appear in the run summary. Keycloak must pass; the own-core column may fail without failing the pipeline until P1 ends on 2027-01-27 (#106).
