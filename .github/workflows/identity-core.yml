@@ -50,7 +50,7 @@ jobs:
         run: |
           for target in $(grep -rhoE '^func (Fuzz[A-Za-z0-9_]+)' --include='*_test.go' . | sed 's/func //'); do
             pkg=$(grep -rlE "^func ${target}\b" --include='*_test.go' . | xargs dirname)
-            go test "$pkg" -run='^$' -fuzz="^${target}\$" -fuzztime=30s
+            go test "./${pkg#./}" -run='^$' -fuzz="^${target}\$" -fuzztime=30s
           done
 
   image:
