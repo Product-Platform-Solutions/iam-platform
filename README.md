@@ -20,15 +20,25 @@ Wait for the logs to settle (first start downloads images and runs `npm ci`, a f
 - If port 5173 or 8080 is busy, stop whatever uses it. The app runs on 5173 and the realm only allows localhost ports 5173 and 5174.
 
 ## Features
-- SSO (Single Sign-On) via OIDC & SAML 2.0
-- RBAC (Role Based Access Control)
-- SCIM 2.0 User Provisioning
-- JIT (Just-In-Time) Provisioning
-- LDAP Federation
-- MFA (Multi-Factor Authentication)
-- B2B Identity Federation
-- Audit Logs
-- Kubernetes Ready
+Status as of 2026-12-09. **Built** means it runs today in the local stack (on Keycloak). **Planned** links to the epic that delivers it.
+
+| Feature | Status | Where |
+|---|---|---|
+| Single sign-on with OpenID Connect (code flow, PKCE) for the web app | Built, on Keycloak | `iam/keycloak/realms/iam-platform-realm.json` |
+| Role-based access: `app-admin`, `app-user`, `app-readonly` realm roles | Built, on Keycloak | realm export |
+| MFA: TOTP enrolment for the test user | Built, on Keycloak | realm export |
+| OIDC contract test suite (60 tests) | Built | `tests/oidc-contract/` |
+| Own OIDC core (no Keycloak) | Planned | [P1 epics](https://github.com/Product-Platform-Solutions/iam-platform/milestone/2) |
+| Passkeys (WebAuthn) | Planned | [#40](https://github.com/Product-Platform-Solutions/iam-platform/issues/40) |
+| SAML 2.0 identity provider | Planned | [#53](https://github.com/Product-Platform-Solutions/iam-platform/issues/53) |
+| SCIM 2.0 user provisioning | Planned | [#48](https://github.com/Product-Platform-Solutions/iam-platform/issues/48) |
+| JIT provisioning on first federated login | Planned | [#49](https://github.com/Product-Platform-Solutions/iam-platform/issues/49) |
+| LDAP federation | Planned | [#50](https://github.com/Product-Platform-Solutions/iam-platform/issues/50) |
+| B2B identity federation (brokering) | Planned | [#54](https://github.com/Product-Platform-Solutions/iam-platform/issues/54) |
+| Audit log of sign-in and admin events | Planned | [#51](https://github.com/Product-Platform-Solutions/iam-platform/issues/51) |
+| Kubernetes (K3s) deployment | Planned | [#67](https://github.com/Product-Platform-Solutions/iam-platform/issues/67) |
+
+Roadmap: [milestones P0 to P6](https://github.com/Product-Platform-Solutions/iam-platform/milestones) · [project board](https://github.com/orgs/Product-Platform-Solutions/projects/3)
 
 ## Stack
 | Layer | Tool |
