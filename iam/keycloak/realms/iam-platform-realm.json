@@ -9,6 +9,22 @@
   "resetPasswordAllowed": true,
   "editUsernameAllowed": false,
   "bruteForceProtected": true,
+  "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA1",
+  "otpPolicyDigits": 6,
+  "otpPolicyPeriod": 30,
+  "otpPolicyLookAheadWindow": 1,
+  "otpPolicyCodeReusable": false,
+  "otpSupportedApplications": ["totpAppFreeOTPName", "totpAppGoogleName", "totpAppMicrosoftAuthenticatorName"],
+  "webAuthnPolicyPasswordlessRpEntityName": "IAM Platform",
+  "webAuthnPolicyPasswordlessSignatureAlgorithms": ["ES256", "RS256"],
+  "webAuthnPolicyPasswordlessRpId": "",
+  "webAuthnPolicyPasswordlessAttestationConveyancePreference": "not specified",
+  "webAuthnPolicyPasswordlessAuthenticatorAttachment": "not specified",
+  "webAuthnPolicyPasswordlessRequireResidentKey": "Yes",
+  "webAuthnPolicyPasswordlessUserVerificationRequirement": "preferred",
+  "webAuthnPolicyPasswordlessCreateTimeout": 0,
+  "webAuthnPolicyPasswordlessAvoidSameAuthenticatorRegister": false,
   "roles": {
     "realm": [
       {"name": "app-admin", "description": "Full administrative access"},
@@ -22,12 +38,15 @@
       "name": "IAM Web Application",
       "enabled": true,
       "clientAuthenticatorType": "client-secret",
-      "secret": "aCmuT56JRQkNGlfzUvqLhTYo74uKWlIG",
-      "redirectUris": ["*"],
-      "webOrigins": ["*"],
+      "redirectUris": ["http://localhost:5173/*", "http://localhost:5174/*"],
+      "webOrigins": ["http://localhost:5173", "http://localhost:5174"],
       "standardFlowEnabled": true,
-      "directAccessGrantsEnabled": true,
-      "publicClient": false,
+      "directAccessGrantsEnabled": false,
+      "publicClient": true,
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "+"
+      },
       "protocol": "openid-connect"
     }
   ],
@@ -46,6 +65,7 @@
           "temporary": false
         }
       ],
+      "requiredActions": ["CONFIGURE_TOTP"],
       "realmRoles": ["app-user"]
     }
   ]
