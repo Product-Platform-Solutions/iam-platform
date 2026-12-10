@@ -233,7 +233,11 @@ func newProvider(ctx context.Context, log *slog.Logger, getenv func(string) stri
 	if k, err := km.Signing(); err == nil {
 		log.Info("signing key ready", "kid", k.ID, "alg", k.Alg)
 	}
-	return oidc.New(oidc.Config{Issuer: iss, Keys: km})
+	clients, err := oidc.NewClientRegistry(oidc.DevClients()...)
+	if err != nil {
+		return nil, err
+	}
+	return oidc.New(oidc.Config{Issuer: iss, Keys: km, Clients: clients})
 }
 
 // rotationPolicy reads KEY_ROTATE_AFTER and KEY_OVERLAP.
