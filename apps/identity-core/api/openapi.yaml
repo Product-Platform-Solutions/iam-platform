@@ -10,6 +10,11 @@ info:
 
     Every error response has the Error body. `code` is stable and machine
     readable; `message` is for people.
+
+    Served today (story #97): `POST /v1/login/start` (public) and
+    `GET /v1/users/{userId}/roles` for the signed-in user's own roles, with a
+    bearer access token. The other routes are part of the interface but are not
+    served to browsers until callers can be authorized for them.
 servers:
   - url: http://localhost:8081
 paths:
@@ -40,8 +45,12 @@ paths:
     get:
       operationId: userRoles
       summary: List the roles granted directly to a user, sorted by name
+      description: Needs a bearer access token issued to the same user (`sub` equals `userId`).
+      security: [ { bearerAuth: [] } ]
       parameters: [ { $ref: '#/components/parameters/UserId' } ]
       responses:
+        '401': { description: No token, or the token is not valid, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { description: The token belongs to another user, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '200':
           description: Role names
           content: { application/json: { schema: { type: object, required: [roles], properties: { roles: { type: array, items: { type: string } } } } } }
@@ -92,6 +101,8 @@ paths:
         '400': { $ref: '#/components/responses/InvalidArgument' }
         default: { $ref: '#/components/responses/Error' }
 components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, description: An access token from the identity engine's OpenID provider }
   parameters:
     UserId: { name: userId, in: path, required: true, schema: { type: string } }
   schemas:

@@ -21,6 +21,12 @@ Or without Docker: `go run ./cmd/identity-core` (listens on `:8081`, set `ADDR` 
 
 CI (`.github/workflows/identity-core.yml`) checks the standard-library-only rule, `gofmt`, `go vet`, unit tests with the race detector, a short fuzz run per fuzz target, and that the container starts healthy.
 
+## HTTP API served to the web app (story #97)
+- `POST /v1/login/start`: public. Returns the authorization URL for a code flow with PKCE (S256).
+- `GET /v1/users/{userId}/roles`: the caller's own roles. Needs `Authorization: Bearer <access token>`; the token is checked with the provider's UserInfo endpoint (`OIDC_ISSUER`) and its `sub` must equal `userId`. Missing or bad tokens get a 401 with an RFC 6750 `WWW-Authenticate` challenge; another user's ID gets a 403.
+
+The admin routes in `api/openapi.yaml` (create user, assign role, audit events) are not served yet: they wait for caller authorization. CORS allows only `CORS_ORIGINS`, never with credentials. `ENGINE` picks the engine (`memory` or `keycloak`); see `cmd/identity-core/main.go` for every variable.
+
 ## Engines
 - `identity/memory`: in memory, for tests.
 - `identity/keycloak`: Keycloak's admin REST API, signed in as the `identity-core-admin` service account from the realm export (client credentials). Unit tests run it against a fake Keycloak; CI also runs the full contract against a real one:

@@ -19,5 +19,15 @@ export default defineConfig([
       ecmaVersion: 2020,
       globals: globals.browser,
     },
+    rules: {
+      // Story #97: the app reaches identity only through src/identity (the
+      // identity interface plus standard OIDC), never an engine's SDK.
+      'no-restricted-imports': ['error', {
+        patterns: [{
+          group: ['keycloak-js', '@react-keycloak/*', 'keycloak-*'],
+          message: 'Use src/identity: the app must not depend on which identity engine runs (ADR 0002).',
+        }],
+      }],
+    },
   },
 ])
