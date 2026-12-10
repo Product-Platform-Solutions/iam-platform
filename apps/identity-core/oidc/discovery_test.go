@@ -1,13 +1,39 @@
 package oidc
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"slices"
 	"testing"
+
+	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/oidc/keys"
 )
+
+// testKeys is one RS256 key shared by the package's tests (generating RSA
+// keys is slow).
+var sharedKeys *keys.Manager
+
+func testKeys(t testing.TB) *keys.Manager {
+	t.Helper()
+	if sharedKeys == nil {
+		s, err := keys.NewSealer(make([]byte, 32))
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := keys.NewManager(keys.Options{Store: keys.NewMemory(), Sealer: s})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := m.Ensure(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		sharedKeys = m
+	}
+	return sharedKeys
+}
 
 func newTestProvider(t *testing.T, issuer string) (*Provider, *http.ServeMux) {
 	t.Helper()
@@ -15,7 +41,7 @@ func newTestProvider(t *testing.T, issuer string) (*Provider, *http.ServeMux) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := New(Config{Issuer: iss})
+	p, err := New(Config{Issuer: iss, Keys: testKeys(t)})
 	if err != nil {
 		t.Fatal(err)
 	}

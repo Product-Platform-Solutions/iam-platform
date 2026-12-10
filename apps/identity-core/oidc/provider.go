@@ -1,13 +1,18 @@
 package oidc
 
 import (
+	"errors"
 	"net/http"
+
+	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/oidc/keys"
 )
 
 // Config is what the provider needs.
 type Config struct {
 	// Issuer is the one setting every URL is derived from.
 	Issuer Issuer
+	// Keys signs tokens. Ensure must have been called on it.
+	Keys *keys.Manager
 }
 
 // Provider is the OpenID provider.
@@ -18,6 +23,12 @@ type Provider struct {
 
 // New builds a Provider.
 func New(cfg Config) (*Provider, error) {
+	if cfg.Keys == nil {
+		return nil, errors.New("oidc: Config.Keys is required")
+	}
+	if _, err := cfg.Keys.Signing(); err != nil {
+		return nil, err
+	}
 	return &Provider{cfg: cfg, meta: NewMetadata(cfg.Issuer)}, nil
 }
 

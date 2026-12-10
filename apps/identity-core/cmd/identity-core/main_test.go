@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"log/slog"
 	"testing"
 
 	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/identity"
 	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/identity/keycloak"
 	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/identity/memory"
+	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/oidc"
 	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/server"
 )
 
@@ -50,6 +52,8 @@ func TestSetupRejects(t *testing.T) {
 }
 
 func TestNewProvider(t *testing.T) {
+	ctx, log := context.Background(), slog.New(slog.DiscardHandler)
+	newProvider := func(getenv func(string) string) (*oidc.Provider, error) { return newProvider(ctx, log, getenv) }
 	p, err := newProvider(env(nil))
 	if err != nil || p.Metadata().Issuer != "http://localhost:8081" {
 		t.Fatalf("default issuer: %v %v", err, p)
@@ -61,6 +65,15 @@ func TestNewProvider(t *testing.T) {
 	for _, bad := range []string{"http://id.example.com", "https://id.example.com/"} {
 		if _, err := newProvider(env(map[string]string{"ISSUER": bad})); err == nil {
 			t.Errorf("ISSUER %q accepted", bad)
+		}
+	}
+	kek := "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+	if _, err := newProvider(env(map[string]string{"KEY_ENCRYPTION_KEY": kek})); err != nil {
+		t.Errorf("valid KEY_ENCRYPTION_KEY: %v", err)
+	}
+	for _, bad := range []string{"short", "AAECAwQFBgcICQoLDA0ODw=="} {
+		if _, err := newProvider(env(map[string]string{"KEY_ENCRYPTION_KEY": bad})); err == nil {
+			t.Errorf("KEY_ENCRYPTION_KEY %q accepted", bad)
 		}
 	}
 }
