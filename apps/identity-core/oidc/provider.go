@@ -93,4 +93,5 @@ func (p *Provider) Routes(handle func(pattern string, h http.Handler)) {
 	handle("GET "+iss.Path()+PathAuthorize, http.HandlerFunc(p.authorize))
 	handle("POST "+iss.Path()+PathAuthorize, http.HandlerFunc(p.authorize))
 	handle("POST "+iss.Path()+PathLogin, http.HandlerFunc(p.login))
+	handle("POST "+iss.Path()+PathToken, http.HandlerFunc(p.token))
 }

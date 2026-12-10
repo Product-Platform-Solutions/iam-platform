@@ -84,7 +84,7 @@ func (p *Provider) issueCode(w http.ResponseWriter, r *http.Request, req AuthReq
 	code := p.store.PutCode(AuthCode{
 		ClientID: req.ClientID, RedirectURI: req.RedirectURI, CodeChallenge: req.CodeChallenge,
 		Scopes: req.Scopes, Nonce: req.Nonce, Sub: sess.Sub, SessionID: sess.ID,
-		AuthTime: sess.AuthTime, Expires: p.now().Add(CodeTTL),
+		AuthTime: sess.AuthTime, Expires: p.now().Add(CodeTTL), GrantID: newSecret(),
 	})
 	v := url.Values{"code": {code}, "iss": {p.cfg.Issuer.String()}}
 	if req.State != "" {
