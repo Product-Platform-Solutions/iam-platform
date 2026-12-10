@@ -4,6 +4,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"slices"
 )
 
 // authParams reads the authorization request from the query (GET) or the
@@ -47,11 +48,23 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	_ = client
+	// state is echoed on errors only if it is well formed (and single).
 	state, _ := single(q, "state")
-	// The rest of the request is validated in story #127 and sign-in is
-	// story #131. Until then a valid client gets a well-formed error.
-	p.redirectError(w, r, redirectURI, state, "temporarily_unavailable", "sign-in is not available yet")
+	if !vschar(state) {
+		state = ""
+	}
+	req, aerr := parseAuthRequest(client, redirectURI, q)
+	if aerr != nil {
+		p.redirectError(w, r, redirectURI, state, aerr.code, aerr.desc)
+		return
+	}
+	// No one can be signed in before story #131, so prompt=none always
+	// ends with login_required (OIDC Core 3.1.2.6).
+	if slices.Contains(req.Prompt, "none") {
+		p.redirectError(w, r, redirectURI, req.State, "login_required", "")
+		return
+	}
+	p.redirectError(w, r, redirectURI, req.State, "temporarily_unavailable", "sign-in is not available yet")
 }
 
 // clientAndRedirect resolves client_id and redirect_uri. On failure it
