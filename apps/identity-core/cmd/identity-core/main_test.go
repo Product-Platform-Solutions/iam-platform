@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"testing"
+	"time"
 
 	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/identity"
 	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/identity/keycloak"
@@ -74,6 +75,22 @@ func TestNewProvider(t *testing.T) {
 	for _, bad := range []string{"short", "AAECAwQFBgcICQoLDA0ODw=="} {
 		if _, err := newProvider(env(map[string]string{"KEY_ENCRYPTION_KEY": bad})); err == nil {
 			t.Errorf("KEY_ENCRYPTION_KEY %q accepted", bad)
+		}
+	}
+}
+
+func TestRotationPolicy(t *testing.T) {
+	r, err := rotationPolicy(env(nil))
+	if err != nil || r.After != 720*time.Hour || r.Overlap != 24*time.Hour {
+		t.Fatalf("defaults %+v %v", r, err)
+	}
+	r, err = rotationPolicy(env(map[string]string{"KEY_ROTATE_AFTER": "168h", "KEY_OVERLAP": "2h"}))
+	if err != nil || r.After != 168*time.Hour || r.Overlap != 2*time.Hour {
+		t.Fatalf("set %+v %v", r, err)
+	}
+	for _, m := range []map[string]string{{"KEY_OVERLAP": "5m"}, {"KEY_ROTATE_AFTER": "1h"}, {"KEY_OVERLAP": "soon"}} {
+		if _, err := rotationPolicy(env(m)); err == nil {
+			t.Errorf("%v accepted", m)
 		}
 	}
 }
