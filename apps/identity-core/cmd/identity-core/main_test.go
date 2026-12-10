@@ -94,3 +94,18 @@ func TestRotationPolicy(t *testing.T) {
 		}
 	}
 }
+
+func TestDevUsersOnlyLocal(t *testing.T) {
+	log := slog.New(slog.DiscardHandler)
+	local, _ := oidc.ParseIssuer("http://localhost:8081")
+	remote, _ := oidc.ParseIssuer("https://id.example.com")
+	if _, err := devUsers(local, "testuser:Test@1234", log); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := devUsers(remote, "testuser:Test@1234", log); err == nil {
+		t.Fatal("DEV_USERS accepted on a public issuer")
+	}
+	if _, err := devUsers(remote, "", log); err != nil {
+		t.Fatal(err)
+	}
+}

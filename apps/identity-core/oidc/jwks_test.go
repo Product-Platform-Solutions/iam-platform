@@ -188,7 +188,7 @@ func TestJWKSAcrossRotation(t *testing.T) {
 		t.Fatal(err)
 	}
 	iss, _ := ParseIssuer("http://localhost:8081")
-	p, err := New(Config{Issuer: iss, Keys: km, Clients: testClients(t)})
+	p, err := New(Config{Issuer: iss, Keys: km, Clients: testClients(t), Users: testUsers(t)})
 	if err != nil {
 		t.Fatal(err)
 	}

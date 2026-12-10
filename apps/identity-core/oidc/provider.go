@@ -1,8 +1,10 @@
 package oidc
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/oidc/keys"
 )
@@ -15,23 +17,53 @@ type Config struct {
 	Keys *keys.Manager
 	// Clients are the registered relying parties.
 	Clients Clients
+	// Users checks passwords (temporary until P2).
+	Users Users
+	// Store keeps pending logins, sessions and codes; nil means a new
+	// in-memory one.
+	Store *Store
+	// Now is the clock; nil means time.Now.
+	Now func() time.Time
 }
 
 // Provider is the OpenID provider.
 type Provider struct {
-	cfg  Config
-	meta Metadata
+	cfg   Config
+	meta  Metadata
+	store *Store
+	now   func() time.Time
 }
 
 // New builds a Provider.
 func New(cfg Config) (*Provider, error) {
-	if cfg.Keys == nil || cfg.Clients == nil {
-		return nil, errors.New("oidc: Config.Keys and Config.Clients are required")
+	if cfg.Keys == nil || cfg.Clients == nil || cfg.Users == nil {
+		return nil, errors.New("oidc: Config.Keys, Clients and Users are required")
+	}
+	if cfg.Store == nil {
+		cfg.Store = NewStore()
+	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
 	}
 	if _, err := cfg.Keys.Signing(); err != nil {
 		return nil, err
 	}
-	return &Provider{cfg: cfg, meta: NewMetadata(cfg.Issuer)}, nil
+	return &Provider{cfg: cfg, meta: NewMetadata(cfg.Issuer), store: cfg.Store, now: cfg.Now}, nil
+}
+
+// Sweep drops expired pending logins and codes every interval until ctx
+// ends.
+func (p *Provider) Sweep(ctx context.Context, interval time.Duration) {
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			p.store.Sweep(p.now())
+		}
+	}
 }
 
 // Keys returns the signing key manager.
@@ -60,4 +92,5 @@ func (p *Provider) Routes(handle func(pattern string, h http.Handler)) {
 	handle("GET "+iss.Path()+PathJWKS, http.HandlerFunc(p.jwks))
 	handle("GET "+iss.Path()+PathAuthorize, http.HandlerFunc(p.authorize))
 	handle("POST "+iss.Path()+PathAuthorize, http.HandlerFunc(p.authorize))
+	handle("POST "+iss.Path()+PathLogin, http.HandlerFunc(p.login))
 }
