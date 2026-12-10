@@ -35,6 +35,12 @@ CI (`.github/workflows/identity-core.yml`) checks the standard-library-only rule
 
 The discovery document advertises the P1 target; planned endpoints answer 404 until their story merges.
 
+Packages:
+- `oidc/jose`: JWS compact (RS256, ES256), public JWKs, RFC 7638 thumbprints. Verification never accepts `none` or HMAC, never takes a key from the token (`jku`, `jwk`, `x5u`, `x5c`), and rejects `crit`, `b64` and duplicate header members.
+- `oidc/keys`: signing keys. A key is generated on first start (RS256, 2048-bit), its key ID is its RFC 7638 thumbprint, and the private key is stored only as PKCS#8 encrypted with AES-256-GCM under `KEY_ENCRYPTION_KEY` (32 bytes, base64), with the key ID and algorithm bound in as additional data. Without `KEY_ENCRYPTION_KEY` a random one is used for the run and a warning is logged. P1 keeps keys in memory (ADR 0004).
+
+Make a key-encryption key: `head -c 32 /dev/urandom | base64`.
+
 ## HTTP API served to the web app (story #97)
 - `POST /v1/login/start`: public. Returns the authorization URL for a code flow with PKCE (S256).
 - `GET /v1/users/{userId}/roles`: the caller's own roles. Needs `Authorization: Bearer <access token>`; the token is checked with the provider's UserInfo endpoint (`OIDC_ISSUER`) and its `sub` must equal `userId`. Missing or bad tokens get a 401 with an RFC 6750 `WWW-Authenticate` challenge; another user's ID gets a 403.

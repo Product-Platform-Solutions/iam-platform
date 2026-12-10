@@ -6,6 +6,10 @@
 //	ISSUER           this service's own OpenID provider issuer; every endpoint
 //	                 URL is derived from it (default http://localhost:8081;
 //	                 must be https except on localhost)
+//	KEY_ENCRYPTION_KEY  base64 of 32 random bytes; encrypts signing keys at
+//	                 rest (AES-256-GCM). If unset, a random one is made at
+//	                 start-up and a warning is logged: fine for P1, whose key
+//	                 store is in memory anyway.
 //	ENGINE           memory (default) or keycloak
 //	CORS_ORIGINS     comma-separated browser origins allowed to call /v1
 //	                 (default http://localhost:5173)
@@ -28,6 +32,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"flag"
 	"fmt"
@@ -43,6 +48,7 @@ import (
 	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/identity/keycloak"
 	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/identity/memory"
 	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/oidc"
+	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/oidc/keys"
 	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/server"
 )
 
@@ -67,7 +73,7 @@ func run(log *slog.Logger, addr string) error {
 	if err != nil {
 		return err
 	}
-	op, err := newProvider(os.Getenv)
+	op, err := newProvider(context.Background(), log, os.Getenv)
 	if err != nil {
 		return err
 	}
@@ -180,8 +186,9 @@ func (noTokens) Subject(context.Context, string) (string, error) {
 	return "", identity.Errorf(identity.CodeUnauthenticated, "no identity provider is configured to check tokens")
 }
 
-// newProvider builds the own OpenID provider from ISSUER.
-func newProvider(getenv func(string) string) (*oidc.Provider, error) {
+// newProvider builds the own OpenID provider from ISSUER and
+// KEY_ENCRYPTION_KEY, generating a signing key on first start.
+func newProvider(ctx context.Context, log *slog.Logger, getenv func(string) string) (*oidc.Provider, error) {
 	raw := getenv("ISSUER")
 	if raw == "" {
 		raw = "http://localhost:8081"
@@ -190,5 +197,32 @@ func newProvider(getenv func(string) string) (*oidc.Provider, error) {
 	if err != nil {
 		return nil, fmt.Errorf("ISSUER: %w", err)
 	}
-	return oidc.New(oidc.Config{Issuer: iss})
+	var kek []byte
+	if raw := getenv("KEY_ENCRYPTION_KEY"); raw != "" {
+		if kek, err = keys.ParseKEK(raw); err != nil {
+			return nil, fmt.Errorf("KEY_ENCRYPTION_KEY: %w", err)
+		}
+	} else {
+		kek = make([]byte, 32)
+		if _, err := rand.Read(kek); err != nil {
+			return nil, err
+		}
+		log.Warn("KEY_ENCRYPTION_KEY is not set: using a random one for this run; signing keys will not survive a restart")
+	}
+	sealer, err := keys.NewSealer(kek)
+	clear(kek)
+	if err != nil {
+		return nil, err
+	}
+	km, err := keys.NewManager(keys.Options{Store: keys.NewMemory(), Sealer: sealer})
+	if err != nil {
+		return nil, err
+	}
+	if err := km.Ensure(ctx); err != nil {
+		return nil, fmt.Errorf("signing keys: %w", err)
+	}
+	if k, err := km.Signing(); err == nil {
+		log.Info("signing key ready", "kid", k.ID, "alg", k.Alg)
+	}
+	return oidc.New(oidc.Config{Issuer: iss, Keys: km})
 }
