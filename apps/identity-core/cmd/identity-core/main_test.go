@@ -48,3 +48,19 @@ func TestSetupRejects(t *testing.T) {
 		}
 	}
 }
+
+func TestNewProvider(t *testing.T) {
+	p, err := newProvider(env(nil))
+	if err != nil || p.Metadata().Issuer != "http://localhost:8081" {
+		t.Fatalf("default issuer: %v %v", err, p)
+	}
+	p, err = newProvider(env(map[string]string{"ISSUER": "https://id.example.com/t1"}))
+	if err != nil || p.Metadata().TokenEndpoint != "https://id.example.com/t1/oauth2/token" {
+		t.Fatalf("derived URLs: %v", err)
+	}
+	for _, bad := range []string{"http://id.example.com", "https://id.example.com/"} {
+		if _, err := newProvider(env(map[string]string{"ISSUER": bad})); err == nil {
+			t.Errorf("ISSUER %q accepted", bad)
+		}
+	}
+}

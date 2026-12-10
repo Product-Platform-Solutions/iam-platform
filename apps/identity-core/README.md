@@ -21,6 +21,20 @@ Or without Docker: `go run ./cmd/identity-core` (listens on `:8081`, set `ADDR` 
 
 CI (`.github/workflows/identity-core.yml`) checks the standard-library-only rule, `gofmt`, `go vet`, unit tests with the race detector, a short fuzz run per fuzz target, and that the container starts healthy.
 
+## OpenID provider (P1, epic #28)
+`oidc/` is the own OpenID provider. One setting, `ISSUER` (default `http://localhost:8081`; https required except on localhost), gives every URL; routes are served under the issuer's path.
+
+| Endpoint | Path | Story |
+|---|---|---|
+| Discovery | `/.well-known/openid-configuration`, `/.well-known/oauth-authorization-server` (appended and RFC 8414 inserted form) | #107 |
+| Authorization | `/oauth2/authorize` | #123, #127, #131 (planned) |
+| Token | `/oauth2/token` | #136, #141, #145, #149 (planned) |
+| UserInfo | `/oauth2/userinfo` | #153 (planned) |
+| JWKS | `/oauth2/jwks` | #115 (planned) |
+| End session | `/oauth2/logout` | #165 (planned) |
+
+The discovery document advertises the P1 target; planned endpoints answer 404 until their story merges.
+
 ## HTTP API served to the web app (story #97)
 - `POST /v1/login/start`: public. Returns the authorization URL for a code flow with PKCE (S256).
 - `GET /v1/users/{userId}/roles`: the caller's own roles. Needs `Authorization: Bearer <access token>`; the token is checked with the provider's UserInfo endpoint (`OIDC_ISSUER`) and its `sub` must equal `userId`. Missing or bad tokens get a 401 with an RFC 6750 `WWW-Authenticate` challenge; another user's ID gets a 403.
