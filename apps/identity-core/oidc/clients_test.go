@@ -8,12 +8,20 @@ import (
 	"testing"
 )
 
+const testSecret = "s3cr3t-for-tests-only-0123456789abcdef"
+
 func testClients(t testing.TB) *ClientRegistry {
 	t.Helper()
-	r, err := NewClientRegistry(append(DevClients(), Client{
-		ID: "server-app", Type: Confidential,
-		RedirectURIs: []string{"https://app.example.com/cb?tenant=a"},
-	})...)
+	r, err := NewClientRegistry(append(DevClients(),
+		Client{
+			ID: "server-app", Type: Confidential, SecretHash: HashSecret(testSecret),
+			RedirectURIs: []string{"https://app.example.com/cb?tenant=a"},
+		},
+		Client{
+			ID: "post-app", Type: Confidential, AuthMethod: AuthSecretPost, SecretHash: HashSecret(testSecret),
+			RedirectURIs: []string{"http://localhost:5173/"},
+		},
+	)...)
 	if err != nil {
 		t.Fatal(err)
 	}
