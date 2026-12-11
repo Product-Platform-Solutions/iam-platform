@@ -65,8 +65,11 @@ func (s *Store) UseRefresh(tok, clientID string, narrower []string, now time.Tim
 	if _, revoked := s.revoked[f.ID]; revoked || !now.Before(f.Expires) {
 		return Family{}, "", errRefreshRevoked
 	}
-	if sess, ok := s.sessions[f.SessionID]; !ok || sess == nil {
-		return Family{}, "", errRefreshRevoked // bound to its session
+	// Bound to its session: refreshing is activity, and an ended or
+	// timed-out session takes the family with it.
+	if _, ok := s.touchLocked(f.SessionID, now); !ok {
+		s.revoked[f.ID] = now
+		return Family{}, "", errRefreshRevoked
 	}
 	if f.current != k {
 		// Reuse of a rotated-out token: either the client or an attacker

@@ -109,3 +109,15 @@ func TestDevUsersOnlyLocal(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSessionSettings(t *testing.T) {
+	ctx, log := context.Background(), slog.New(slog.DiscardHandler)
+	if _, err := newProvider(ctx, log, env(map[string]string{"SESSION_IDLE": "15m", "SESSION_MAX": "8h"})); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []map[string]string{{"SESSION_IDLE": "soon"}, {"SESSION_IDLE": "11h"}, {"SESSION_MAX": "-1h"}} {
+		if _, err := newProvider(ctx, log, env(m)); err == nil {
+			t.Errorf("%v accepted", m)
+		}
+	}
+}
