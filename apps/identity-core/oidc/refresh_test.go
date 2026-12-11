@@ -44,11 +44,44 @@ func TestRefreshRotates(t *testing.T) {
 	if idt["sub"] != old["sub"] || idt["iss"] != old["iss"] || idt["nonce"] != nil {
 		t.Errorf("refreshed ID token %v", idt)
 	}
-	res, body := b.tokenCall(refreshForm(rt))
-	wantTokenError(t, "R04 old token", res, body, "invalid_grant", 400)
 	// The new one works.
 	if res, _ := b.tokenCall(refreshForm(second["refresh_token"].(string))); res.StatusCode != http.StatusOK {
 		t.Fatal("current token refused")
+	}
+}
+
+// Story #149: replaying a rotated-out token revokes the family; the newest
+// token stops working and the grant is marked revoked (contract R05).
+func TestRefreshReuseRevokesFamily(t *testing.T) {
+	b := newBrowser(t, "http://localhost:8081")
+	first := b.tokens()
+	old := first["refresh_token"].(string)
+	gid := b.verify(first["access_token"].(string), "at+jwt")["gid"].(string)
+	_, second := b.tokenCall(refreshForm(old))
+	newer := second["refresh_token"].(string)
+
+	res, body := b.tokenCall(refreshForm(old)) // the replay
+	wantTokenError(t, "R05 replay", res, body, "invalid_grant", 400)
+	res, body = b.tokenCall(refreshForm(newer))
+	wantTokenError(t, "R05 newer token after replay", res, body, "invalid_grant", 400)
+	if !b.p.store.GrantRevoked(gid) {
+		t.Fatal("family not marked revoked")
+	}
+	// Replay through another client is detected too.
+	b2 := newBrowser(t, "http://localhost:8081")
+	old = b2.tokens()["refresh_token"].(string)
+	_, second = b2.tokenCall(refreshForm(old))
+	f := refreshForm(old)
+	f.Set("client_id", "account-console")
+	b2.tokenCall(f)
+	res, body = b2.tokenCall(refreshForm(second["refresh_token"].(string)))
+	wantTokenError(t, "replay via another client", res, body, "invalid_grant", 400)
+	// Another family of the same user is not affected.
+	b3 := newBrowser(t, "http://localhost:8081")
+	b3.p, b3.mux = b2.p, b2.mux
+	other := b3.tokens()["refresh_token"].(string)
+	if res, _ := b3.tokenCall(refreshForm(other)); res.StatusCode != http.StatusOK {
+		t.Fatal("an unrelated family was revoked")
 	}
 }
 
@@ -112,7 +145,8 @@ func TestRefreshExpiresAndFollowsGrant(t *testing.T) {
 	wantTokenError(t, "grant revoked by code replay", res, body, "invalid_grant", 400)
 }
 
-// Any interleaving of uses keeps exactly one usable token per family.
+// Any interleaving of uses keeps at most one usable token per family, and
+// after the first replay of an old token none at all.
 func FuzzRefreshRotation(f *testing.F) {
 	f.Add([]byte{0, 0, 1, 2, 0})
 	f.Fuzz(func(t *testing.T, ops []byte) {
@@ -124,16 +158,18 @@ func FuzzRefreshRotation(f *testing.F) {
 		_, sess := s.NewSession("u", now)
 		tok := s.NewFamily(Family{ID: "g", ClientID: "c", Sub: "u", Scopes: []string{"openid"}, SessionID: sess.ID, Expires: now.Add(time.Hour)})
 		seen := []string{tok}
-		current := tok
+		current, revoked := tok, false
 		for _, op := range ops {
 			pick := seen[int(op)%len(seen)]
 			_, next, err := s.UseRefresh(pick, "c", nil, now)
-			if (err == nil) != (pick == current) {
-				t.Fatalf("use of %s: err=%v, current=%v", pick[:6], err, pick == current)
+			if want := !revoked && pick == current; (err == nil) != want {
+				t.Fatalf("use of %s: err=%v, want ok=%v", pick[:6], err, want)
 			}
 			if err == nil {
 				current = next
 				seen = append(seen, next)
+			} else if pick != current {
+				revoked = true
 			}
 		}
 	})
