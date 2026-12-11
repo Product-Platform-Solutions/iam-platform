@@ -318,7 +318,7 @@ func FuzzDevUsers(f *testing.F) {
 		want := false
 		for _, e := range strings.Split(spec, ",") {
 			n, p, _ := strings.Cut(strings.TrimSpace(e), ":")
-			if n == name && p == pw {
+			if n != "" && n == name && p == pw { // empty entries are skipped
 				want = true
 			}
 		}
