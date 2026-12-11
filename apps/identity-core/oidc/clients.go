@@ -29,6 +29,12 @@ type Client struct {
 	// PostLogoutRedirectURIs are the only places RP-initiated logout may
 	// send the browser (story #165). Same exact matching.
 	PostLogoutRedirectURIs []string
+	// AuthMethod is how a confidential client authenticates:
+	// client_secret_basic (default) or client_secret_post. Public: none.
+	AuthMethod string
+	// SecretHash is HashSecret(secret) for confidential clients; the secret
+	// itself is never stored (sub-task #143).
+	SecretHash []byte
 }
 
 // RedirectAllowed reports whether uri is exactly one of the client's
@@ -47,6 +53,19 @@ func (c Client) Validate() error {
 	}
 	if c.Type != Public && c.Type != Confidential {
 		return fmt.Errorf("client %s: type must be public or confidential", c.ID)
+	}
+	switch c.Type {
+	case Public:
+		if c.AuthMethod != "" && c.AuthMethod != AuthNone || len(c.SecretHash) != 0 {
+			return fmt.Errorf("client %s: a public client has no secret", c.ID)
+		}
+	case Confidential:
+		if c.AuthMethod != AuthSecretBasic && c.AuthMethod != AuthSecretPost {
+			return fmt.Errorf("client %s: auth method must be client_secret_basic or client_secret_post", c.ID)
+		}
+		if len(c.SecretHash) != 32 {
+			return fmt.Errorf("client %s: a confidential client needs a secret hash", c.ID)
+		}
 	}
 	if len(c.RedirectURIs) == 0 {
 		return fmt.Errorf("client %s: at least one redirect URI is required", c.ID)
@@ -107,14 +126,21 @@ func NewClientRegistry(clients ...Client) (*ClientRegistry, error) {
 
 // Register adds a client. IDs are unique.
 func (r *ClientRegistry) Register(c Client) error {
-	if err := c.Validate(); err != nil {
-		return err
-	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if _, ok := r.m[c.ID]; ok {
 		return fmt.Errorf("client %s is already registered", c.ID)
 	}
+	if c.Type == Confidential && c.AuthMethod == "" {
+		c.AuthMethod = AuthSecretBasic
+	}
+	if c.Type == Public {
+		c.AuthMethod = AuthNone
+	}
+	if err := c.Validate(); err != nil {
+		return err
+	}
+	c.SecretHash = slices.Clone(c.SecretHash)
 	c.RedirectURIs = slices.Clone(c.RedirectURIs)
 	c.PostLogoutRedirectURIs = slices.Clone(c.PostLogoutRedirectURIs)
 	r.m[c.ID] = c

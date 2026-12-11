@@ -249,3 +249,9 @@ func FuzzTokenEndpoint(f *testing.F) {
 		}
 	})
 }
+
+func decode(rec *httptest.ResponseRecorder) (int, map[string]any) {
+	var m map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &m)
+	return rec.Code, m
+}
