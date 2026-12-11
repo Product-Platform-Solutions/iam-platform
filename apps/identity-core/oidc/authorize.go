@@ -4,7 +4,6 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
-	"slices"
 )
 
 // authParams reads the authorization request from the query (GET) or the
@@ -58,13 +57,7 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 		p.redirectError(w, r, redirectURI, state, aerr.code, aerr.desc)
 		return
 	}
-	// No one can be signed in before story #131, so prompt=none always
-	// ends with login_required (OIDC Core 3.1.2.6).
-	if slices.Contains(req.Prompt, "none") {
-		p.redirectError(w, r, redirectURI, req.State, "login_required", "")
-		return
-	}
-	p.redirectError(w, r, redirectURI, req.State, "temporarily_unavailable", "sign-in is not available yet")
+	p.continueAuthorize(w, r, req)
 }
 
 // clientAndRedirect resolves client_id and redirect_uri. On failure it
