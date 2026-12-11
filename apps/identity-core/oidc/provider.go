@@ -101,4 +101,6 @@ func (p *Provider) Routes(handle func(pattern string, h http.Handler)) {
 		handle(m+iss.Path()+PathUserInfo, http.HandlerFunc(p.userinfo))
 	}
 	handle("OPTIONS "+iss.Path()+PathUserInfo, http.HandlerFunc(userinfoPreflight))
+	handle("GET "+iss.Path()+PathEndSessn, http.HandlerFunc(p.endSession))
+	handle("POST "+iss.Path()+PathEndSessn, http.HandlerFunc(p.endSession))
 }
