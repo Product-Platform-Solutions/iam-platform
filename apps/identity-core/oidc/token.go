@@ -94,11 +94,7 @@ func (p *Provider) tokenRequest(w http.ResponseWriter, r *http.Request) (TokenRe
 	case "authorization_code":
 		return p.codeGrant(client, form)
 	case "refresh_token":
-		if form.Get("refresh_token") == "" {
-			return TokenResponse{}, badRequest("invalid_request", "refresh_token is required")
-		}
-		// No refresh tokens are issued before story #145.
-		return TokenResponse{}, badRequest("invalid_grant", "unknown refresh token")
+		return p.refreshGrant(client, form)
 	default:
 		// The password and implicit grants are never offered (RFC 9700 2.4).
 		return TokenResponse{}, badRequest("unsupported_grant_type", "")
@@ -134,7 +130,17 @@ func (p *Provider) codeGrant(client Client, form map[string][]string) (TokenResp
 		}
 		return TokenResponse{}, invalid
 	}
-	return p.issueTokens(client, ac.Sub, ac.Scopes, ac.Nonce, ac.SessionID, ac.GrantID, ac.AuthTime, now)
+	res, terr := p.issueTokens(client, ac.Sub, ac.Scopes, ac.Nonce, ac.SessionID, ac.GrantID, ac.AuthTime, now)
+	if terr != nil {
+		return TokenResponse{}, terr
+	}
+	// Every code flow gets a refresh-token family bound to the client and
+	// the session (sub-task #148).
+	res.RefreshToken = p.store.NewFamily(Family{
+		ID: ac.GrantID, ClientID: client.ID, Sub: ac.Sub, Scopes: ac.Scopes,
+		SessionID: ac.SessionID, AuthTime: ac.AuthTime, Expires: now.Add(RefreshTokenTTL),
+	})
+	return res, nil
 }
 
 // issueTokens signs the access and ID tokens for a grant.

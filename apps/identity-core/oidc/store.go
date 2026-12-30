@@ -65,6 +65,8 @@ type Store struct {
 	codes    map[string]*AuthCode
 	used     map[string]usedCode  // taken codes, kept until they would have expired
 	revoked  map[string]time.Time // grant ID -> when it was revoked
+	families map[string]*Family   // family ID (= grant ID) -> family
+	refresh  map[string]refreshEntry
 }
 
 type usedCode struct {
@@ -74,7 +76,7 @@ type usedCode struct {
 
 // NewStore returns an empty in-memory store.
 func NewStore() *Store {
-	return &Store{pending: map[string]*PendingLogin{}, sessions: map[string]*Session{}, codes: map[string]*AuthCode{}, used: map[string]usedCode{}, revoked: map[string]time.Time{}}
+	return &Store{pending: map[string]*PendingLogin{}, sessions: map[string]*Session{}, codes: map[string]*AuthCode{}, used: map[string]usedCode{}, revoked: map[string]time.Time{}, families: map[string]*Family{}, refresh: map[string]refreshEntry{}}
 }
 
 // PutPending stores a pending login and returns its handle.
@@ -193,6 +195,16 @@ func (s *Store) Sweep(now time.Time) {
 	for k, c := range s.codes {
 		if !now.Before(c.Expires) {
 			delete(s.codes, k)
+		}
+	}
+	for id, f := range s.families {
+		if !now.Before(f.Expires) {
+			delete(s.families, id)
+		}
+	}
+	for k, e := range s.refresh {
+		if _, ok := s.families[e.familyID]; !ok {
+			delete(s.refresh, k)
 		}
 	}
 	for k, u := range s.used {
