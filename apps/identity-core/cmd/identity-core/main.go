@@ -10,6 +10,8 @@
 //	                 rest (AES-256-GCM). If unset, a random one is made at
 //	                 start-up and a warning is logged: fine for P1, whose key
 //	                 store is in memory anyway.
+//	DEV_USERS        user:password[,user:password]; temporary password check
+//	                 until P2, refused unless ISSUER is on localhost
 //	KEY_ROTATE_AFTER age at which the signing key is replaced (Go duration,
 //	                 default 720h)
 //	KEY_OVERLAP      how long a replaced key stays published (default 24h,
@@ -42,6 +44,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -104,6 +107,7 @@ func run(log *slog.Logger, addr string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	go op.Keys().Run(ctx, rot, log)
+	go op.Sweep(ctx, time.Minute)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	s.SetReady(true)
@@ -237,7 +241,11 @@ func newProvider(ctx context.Context, log *slog.Logger, getenv func(string) stri
 	if err != nil {
 		return nil, err
 	}
-	return oidc.New(oidc.Config{Issuer: iss, Keys: km, Clients: clients})
+	users, err := devUsers(iss, getenv("DEV_USERS"), log)
+	if err != nil {
+		return nil, err
+	}
+	return oidc.New(oidc.Config{Issuer: iss, Keys: km, Clients: clients, Users: users})
 }
 
 // rotationPolicy reads KEY_ROTATE_AFTER and KEY_OVERLAP.
@@ -253,4 +261,22 @@ func rotationPolicy(getenv func(string) string) (keys.Rotation, error) {
 		}
 	}
 	return r.WithDefaults()
+}
+
+// devUsers reads DEV_USERS. It exists only until the user store of P2, so
+// it is refused on any issuer that is not local.
+func devUsers(iss oidc.Issuer, spec string, log *slog.Logger) (*oidc.DevUsers, error) {
+	if spec != "" {
+		u, err := url.Parse(iss.String())
+		if err != nil || (u.Hostname() != "localhost" && u.Hostname() != "127.0.0.1" && u.Hostname() != "::1") {
+			return nil, errors.New("DEV_USERS is only allowed when ISSUER is on localhost")
+		}
+	} else {
+		log.Warn("DEV_USERS is not set: nobody can sign in to the own OpenID provider")
+	}
+	users, err := oidc.ParseDevUsers(spec, 0)
+	if err != nil {
+		return nil, fmt.Errorf("DEV_USERS: %w", err)
+	}
+	return users, nil
 }

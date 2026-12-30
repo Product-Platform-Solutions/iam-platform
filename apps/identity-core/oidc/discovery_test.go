@@ -41,7 +41,7 @@ func newTestProvider(t *testing.T, issuer string) (*Provider, *http.ServeMux) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := New(Config{Issuer: iss, Keys: testKeys(t), Clients: testClients(t)})
+	p, err := New(Config{Issuer: iss, Keys: testKeys(t), Clients: testClients(t), Users: testUsers(t)})
 	if err != nil {
 		t.Fatal(err)
 	}

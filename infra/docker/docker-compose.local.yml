@@ -45,6 +45,8 @@ services:
       ADDR: ":8081"
       # The own OpenID provider's issuer, as browsers and the contract suite reach it.
       ISSUER: http://localhost:8081
+      # Temporary sign-in for the own provider until P2 (same test user as the Keycloak realm).
+      DEV_USERS: testuser:Test@1234
       # memory (default) needs nothing else. The web app needs keycloak:
       #   ENGINE=keycloak docker compose -f infra/docker/docker-compose.local.yml up
       ENGINE: ${ENGINE:-memory}

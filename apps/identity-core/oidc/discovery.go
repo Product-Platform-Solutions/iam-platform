@@ -12,6 +12,7 @@ const (
 	PathUserInfo  = "/oauth2/userinfo"
 	PathJWKS      = "/oauth2/jwks"
 	PathEndSessn  = "/oauth2/logout"
+	PathLogin     = "/oauth2/login" // the sign-in form posts here
 )
 
 // Metadata is the discovery document (OpenID Connect Discovery 1.0 section 3)

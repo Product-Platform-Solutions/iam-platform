@@ -27,7 +27,7 @@ CI (`.github/workflows/identity-core.yml`) checks the standard-library-only rule
 | Endpoint | Path | Story |
 |---|---|---|
 | Discovery | `/.well-known/openid-configuration`, `/.well-known/oauth-authorization-server` (appended and RFC 8414 inserted form) | #107 |
-| Authorization | `/oauth2/authorize` (GET and POST): exact redirect URIs, PKCE S256 required, code flow only; sign-in comes with #131 | #123, #127, #131 |
+| Authorization | `/oauth2/authorize` (GET and POST): exact redirect URIs, PKCE S256 required, code flow only; login form posts to `/oauth2/login` | #123, #127, #131 |
 | Token | `/oauth2/token` | #136, #141, #145, #149 (planned) |
 | UserInfo | `/oauth2/userinfo` | #153 (planned) |
 | JWKS | `/oauth2/jwks`: public, `Cache-Control: public, max-age=300`, strong ETag (`If-None-Match` gives 304) | #115 |
@@ -40,6 +40,8 @@ Packages:
 - `oidc/keys`: signing keys. A key is generated on first start (RS256, 2048-bit), its key ID is its RFC 7638 thumbprint, and the private key is stored only as PKCS#8 encrypted with AES-256-GCM under `KEY_ENCRYPTION_KEY` (32 bytes, base64), with the key ID and algorithm bound in as additional data. Without `KEY_ENCRYPTION_KEY` a random one is used for the run and a warning is logged. P1 keeps keys in memory (ADR 0004).
 
 Make a key-encryption key: `head -c 32 /dev/urandom | base64`.
+
+Sign-in (#131): a temporary password check until P2. `DEV_USERS` (`user:password,...`, PBKDF2-HMAC-SHA256 at 600,000 iterations, refused unless `ISSUER` is on localhost) lists who can sign in; compose sets the realm's `testuser`. The session cookie is `Secure`, `HttpOnly`, `SameSite=Lax` (`__Host-` prefixed on https); the sign-in form is bound to the browser by a `SameSite=Strict` cookie; five wrong passwords end the request with `access_denied`. Codes are single-use, live 60 s and are bound to client, redirect URI, PKCE challenge and session. Codes and session IDs are stored only as SHA-256 hashes.
 
 Rotation (#119): a job checks hourly. When the signing key is older than `KEY_ROTATE_AFTER` (default 720h) a new key takes over signing and the old one is retired; the retired key stays in the JWKS for `KEY_OVERLAP` (default 24h, at least 1h, which outlasts the 5-minute JWKS cache and every token signed before the rotation) and is then deleted.
 
