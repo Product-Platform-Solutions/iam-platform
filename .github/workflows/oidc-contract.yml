@@ -2,8 +2,7 @@ name: OIDC contract tests
 
 # Runs the provider-agnostic OIDC contract suite (tests/oidc-contract) against both identity engines,
 # side by side: Keycloak (the reference, must pass) and the own core in apps/identity-core.
-# The own-core column may fail without failing the pipeline until P1 ends (2027-01-27, story #106);
-# after that, remove continue-on-error so it must pass too.
+# Both columns must pass (story #169 made the own core required at the end of P1).
 on:
   pull_request:
     paths:
@@ -37,7 +36,7 @@ jobs:
             service: identity-core
             issuer: http://localhost:8081
             ready: http://localhost:8081/readyz
-            allowed_to_fail: true   # until P1 ends (2027-01-27), story #106
+            allowed_to_fail: false  # required since story #169
     continue-on-error: ${{ matrix.allowed_to_fail }}
     env:
       ISSUER: ${{ matrix.issuer }}
@@ -102,7 +101,7 @@ jobs:
             echo ""
             echo "| Engine | Tests | Pass | Fail | Skipped | Must pass |"
             echo "|---|---|---|---|---|---|"
-            echo "| ${{ matrix.engine }} | $t | $p | $f | $k | ${{ matrix.allowed_to_fail && 'not yet (until end of P1)' || 'yes' }} |"
+            echo "| ${{ matrix.engine }} | $t | $p | $f | $k | ${{ matrix.allowed_to_fail && 'no' || 'yes' }} |"
           } >> "$GITHUB_STEP_SUMMARY"
           grep -E '^\s*not ok ' results.tap | head -40 | while read -r l; do echo "::error title=OIDC contract failing test::$l"; done
           grep -E '^\s*ok .*# SKIP' results.tap | head -40 | while read -r l; do echo "::warning title=OIDC contract skipped test::$l"; done
