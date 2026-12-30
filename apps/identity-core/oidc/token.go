@@ -105,24 +105,6 @@ func (p *Provider) tokenRequest(w http.ResponseWriter, r *http.Request) (TokenRe
 	}
 }
 
-// authenticateClient identifies the client (RFC 6749 3.2.1). Public clients
-// send only client_id. Confidential clients authenticate in story #141.
-func (p *Provider) authenticateClient(r *http.Request, form map[string][]string) (Client, *tokenError) {
-	invalid := &tokenError{http.StatusUnauthorized, "invalid_client", "client authentication failed"}
-	if _, _, basic := r.BasicAuth(); basic || r.Header.Get("Authorization") != "" {
-		return Client{}, invalid
-	}
-	id := first(form, "client_id")
-	if id == "" {
-		return Client{}, invalid
-	}
-	c, ok := p.cfg.Clients.Client(r.Context(), id)
-	if !ok || c.Type != Public || first(form, "client_secret") != "" {
-		return Client{}, invalid
-	}
-	return c, nil
-}
-
 func first(form map[string][]string, k string) string {
 	if v := form[k]; len(v) > 0 {
 		return v[0]

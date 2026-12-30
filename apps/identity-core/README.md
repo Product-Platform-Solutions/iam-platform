@@ -43,6 +43,8 @@ Make a key-encryption key: `head -c 32 /dev/urandom | base64`.
 
 Sign-in (#131): a temporary password check until P2. `DEV_USERS` (`user:password,...`, PBKDF2-HMAC-SHA256 at 600,000 iterations, refused unless `ISSUER` is on localhost) lists who can sign in; compose sets the realm's `testuser`. The session cookie is `Secure`, `HttpOnly`, `SameSite=Lax` (`__Host-` prefixed on https); the sign-in form is bound to the browser by a `SameSite=Strict` cookie; five wrong passwords end the request with `access_denied`. Codes are single-use, live 60 s and are bound to client, redirect URI, PKCE challenge and session. Codes and session IDs are stored only as SHA-256 hashes.
 
+Client authentication (#141): public clients send `client_id` only; confidential clients use the method they registered, `client_secret_basic` (default, RFC 6749 2.3.1 encoding) or `client_secret_post`, never both. Secrets are generated (`oidc.NewClientSecret`) and only their SHA-256 is stored.
+
 Rotation (#119): a job checks hourly. When the signing key is older than `KEY_ROTATE_AFTER` (default 720h) a new key takes over signing and the old one is retired; the retired key stays in the JWKS for `KEY_OVERLAP` (default 24h, at least 1h, which outlasts the 5-minute JWKS cache and every token signed before the rotation) and is then deleted.
 
 ## HTTP API served to the web app (story #97)
