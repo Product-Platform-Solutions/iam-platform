@@ -3,6 +3,9 @@
 // Environment:
 //
 //	ADDR             listen address (default :8081)
+//	ISSUER           this service's own OpenID provider issuer; every endpoint
+//	                 URL is derived from it (default http://localhost:8081;
+//	                 must be https except on localhost)
 //	ENGINE           memory (default) or keycloak
 //	CORS_ORIGINS     comma-separated browser origins allowed to call /v1
 //	                 (default http://localhost:5173)
@@ -39,6 +42,7 @@ import (
 	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/identity"
 	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/identity/keycloak"
 	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/identity/memory"
+	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/oidc"
 	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/server"
 )
 
@@ -63,7 +67,12 @@ func run(log *slog.Logger, addr string) error {
 	if err != nil {
 		return err
 	}
+	op, err := newProvider(os.Getenv)
+	if err != nil {
+		return err
+	}
 	s := server.New(log, version, checks)
+	op.Routes(s.Handle)
 	s.MountAPI(server.APIConfig{
 		Engine:         engine,
 		Auth:           auth,
@@ -83,7 +92,7 @@ func run(log *slog.Logger, addr string) error {
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	s.SetReady(true)
-	log.Info("identity-core started", "addr", addr, "version", version, "engine", envOr("ENGINE", "memory"))
+	log.Info("identity-core started", "addr", addr, "version", version, "engine", envOr("ENGINE", "memory"), "issuer", op.Metadata().Issuer)
 	select {
 	case err := <-errc:
 		return err
@@ -169,4 +178,17 @@ type noTokens struct{}
 
 func (noTokens) Subject(context.Context, string) (string, error) {
 	return "", identity.Errorf(identity.CodeUnauthenticated, "no identity provider is configured to check tokens")
+}
+
+// newProvider builds the own OpenID provider from ISSUER.
+func newProvider(getenv func(string) string) (*oidc.Provider, error) {
+	raw := getenv("ISSUER")
+	if raw == "" {
+		raw = "http://localhost:8081"
+	}
+	iss, err := oidc.ParseIssuer(raw)
+	if err != nil {
+		return nil, fmt.Errorf("ISSUER: %w", err)
+	}
+	return oidc.New(oidc.Config{Issuer: iss})
 }
