@@ -14,6 +14,11 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
       KC_HEALTH_ENABLED: "true"
+      # One issuer for browser and back channel: tokens the browser gets from
+      # localhost:8080 are accepted when identity-core checks them at
+      # keycloak:8080 (story #97).
+      KC_HOSTNAME: http://localhost:8080
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
     ports:
       - "8080:8080"
     volumes:
@@ -38,6 +43,13 @@ services:
     container_name: iam-identity-core-local
     environment:
       ADDR: ":8081"
+      # memory (default) needs nothing else. The web app needs keycloak:
+      #   ENGINE=keycloak docker compose -f infra/docker/docker-compose.local.yml up
+      ENGINE: ${ENGINE:-memory}
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_PUBLIC_URL: http://localhost:8080
+      KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:-local-dev-only-identity-core-secret}
+      CORS_ORIGINS: http://localhost:5173
     ports:
       - "8081:8081"
 
@@ -47,10 +59,9 @@ services:
     working_dir: /app
     command: sh -c "npm ci && npm run dev"
     environment:
-      # The browser (not the container) talks to Keycloak, so these are host-side addresses.
-      VITE_KEYCLOAK_URL: http://localhost:8080
-      VITE_KEYCLOAK_REALM: iam-platform
-      VITE_KEYCLOAK_CLIENT_ID: iam-web-app
+      # The browser (not the container) makes these calls, so they are host-side addresses.
+      VITE_IDENTITY_API_URL: http://localhost:8081
+      VITE_OIDC_ISSUER: http://localhost:8080/realms/iam-platform
     ports:
       - "5173:5173"
     volumes:
@@ -59,6 +70,8 @@ services:
     depends_on:
       keycloak:
         condition: service_healthy
+      identity-core:
+        condition: service_started
 
 volumes:
   frontend_node_modules:

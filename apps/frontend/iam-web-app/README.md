@@ -1,73 +1,25 @@
-# React + TypeScript + Vite
+# iam-web-app
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React + TypeScript + Vite. Sign-in is a login-required OpenID Connect code flow with PKCE (S256).
 
-Currently, two official plugins are available:
+## How it reaches identity (story #97, ADR 0002)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+Only through `src/identity/`, which knows nothing about the engine behind it:
 
-## React Compiler
+1. **Start login:** `POST /v1/login/start` on identity-core (the identity interface) returns the authorization URL. The app sends only the PKCE challenge; the verifier, state and nonce stay in `sessionStorage` for this tab and are used once.
+2. **Finish login:** standard OIDC against `VITE_OIDC_ISSUER`: discovery, then the token endpoint with the verifier. The ID token's `iss`, `aud`, `azp`, `nonce` and `exp` are checked (OIDC Core 3.1.3.7). Tokens are kept in memory only.
+3. **Roles:** `GET /v1/users/{sub}/roles` on identity-core with the access token. identity-core only returns the caller's own roles.
+4. **Logout:** the issuer's `end_session_endpoint` (RP-Initiated Logout).
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Swapping Keycloak for the own core changes identity-core's `ENGINE` and the issuer URL, not this app. A lint rule rejects imports of `keycloak-js` or any other engine SDK.
 
-## Expanding the ESLint configuration
+## Run it
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
 ```
+ENGINE=keycloak docker compose -f infra/docker/docker-compose.local.yml up   # from the repo root
+```
+Then open http://localhost:5173 and sign in as testuser / Test@1234. Without Docker: `cp .env.example .env.local && npm install && npm run dev`, with Keycloak and identity-core running.
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```
+npm run lint && npm test && npm run build
 ```

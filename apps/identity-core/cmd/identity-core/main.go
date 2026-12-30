@@ -2,7 +2,22 @@
 //
 // Environment:
 //
-//	ADDR   listen address (default :8081)
+//	ADDR             listen address (default :8081)
+//	ENGINE           memory (default) or keycloak
+//	CORS_ORIGINS     comma-separated browser origins allowed to call /v1
+//	                 (default http://localhost:5173)
+//	OIDC_ISSUER      issuer URL, as this service reaches it, used to check
+//	                 bearer tokens through UserInfo (keycloak: defaults to
+//	                 KEYCLOAK_URL/realms/KEYCLOAK_REALM)
+//
+// With ENGINE=keycloak:
+//
+//	KEYCLOAK_URL                  how this service reaches Keycloak
+//	KEYCLOAK_PUBLIC_URL           how browsers reach it (default KEYCLOAK_URL)
+//	KEYCLOAK_REALM                default iam-platform
+//	KEYCLOAK_ADMIN_CLIENT_ID      default identity-core-admin
+//	KEYCLOAK_ADMIN_CLIENT_SECRET  service-account secret
+//	KEYCLOAK_LOGIN_CLIENT_ID      default iam-web-app
 //
 // With -healthcheck it calls its own /healthz and exits 0 or 1, so a container
 // built FROM scratch can still have a health check.
@@ -17,9 +32,13 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
+	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/identity"
+	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/identity/keycloak"
+	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/identity/memory"
 	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/server"
 )
 
@@ -40,7 +59,16 @@ func main() {
 }
 
 func run(log *slog.Logger, addr string) error {
-	s := server.New(log, version, map[string]server.Check{})
+	engine, auth, checks, err := setup(os.Getenv)
+	if err != nil {
+		return err
+	}
+	s := server.New(log, version, checks)
+	s.MountAPI(server.APIConfig{
+		Engine:         engine,
+		Auth:           auth,
+		AllowedOrigins: strings.Split(envOr("CORS_ORIGINS", "http://localhost:5173"), ","),
+	})
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           s,
@@ -55,7 +83,7 @@ func run(log *slog.Logger, addr string) error {
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	s.SetReady(true)
-	log.Info("identity-core started", "addr", addr, "version", version)
+	log.Info("identity-core started", "addr", addr, "version", version, "engine", envOr("ENGINE", "memory"))
 	select {
 	case err := <-errc:
 		return err
@@ -94,4 +122,51 @@ func envOr(k, def string) string {
 		return v
 	}
 	return def
+}
+
+// setup picks the engine named by ENGINE and the token checker that goes
+// with it. getenv is os.Getenv, passed in for tests.
+func setup(getenv func(string) string) (identity.Engine, server.Authenticator, map[string]server.Check, error) {
+	get := func(k, def string) string {
+		if v := getenv(k); v != "" {
+			return v
+		}
+		return def
+	}
+	checks := map[string]server.Check{}
+	switch engine := get("ENGINE", "memory"); engine {
+	case "memory":
+		e := memory.New(memory.Config{})
+		var auth server.Authenticator = noTokens{}
+		if iss := getenv("OIDC_ISSUER"); iss != "" {
+			auth = &server.UserInfoAuth{Issuer: iss}
+		}
+		return e, auth, checks, nil
+	case "keycloak":
+		cfg := keycloak.Config{
+			BaseURL:           getenv("KEYCLOAK_URL"),
+			PublicURL:         getenv("KEYCLOAK_PUBLIC_URL"),
+			Realm:             get("KEYCLOAK_REALM", "iam-platform"),
+			AdminClientID:     get("KEYCLOAK_ADMIN_CLIENT_ID", "identity-core-admin"),
+			AdminClientSecret: getenv("KEYCLOAK_ADMIN_CLIENT_SECRET"),
+			LoginClientID:     get("KEYCLOAK_LOGIN_CLIENT_ID", "iam-web-app"),
+		}
+		e, err := keycloak.New(cfg)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		iss := get("OIDC_ISSUER", strings.TrimRight(cfg.BaseURL, "/")+"/realms/"+cfg.Realm)
+		checks["keycloak"] = e.Ping
+		return e, &server.UserInfoAuth{Issuer: iss}, checks, nil
+	default:
+		return nil, nil, nil, fmt.Errorf("ENGINE must be memory or keycloak, not %q", engine)
+	}
+}
+
+// noTokens rejects every token: the memory engine has no OpenID provider
+// unless OIDC_ISSUER names one.
+type noTokens struct{}
+
+func (noTokens) Subject(context.Context, string) (string, error) {
+	return "", identity.Errorf(identity.CodeUnauthenticated, "no identity provider is configured to check tokens")
 }

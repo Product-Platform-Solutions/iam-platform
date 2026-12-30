@@ -1,26 +1,26 @@
-import { useKeycloak } from '@react-keycloak/web';
+import { useIdentity } from './identity/context';
 
 function App() {
-  const { keycloak, initialized } = useKeycloak();
+  const { state, login, logout } = useIdentity();
 
-  if (!initialized) {
+  if (state.status === 'loading') {
     return <div style={{ padding: '2rem' }}>Loading...</div>;
   }
 
   return (
     <div style={{ padding: '2rem', fontFamily: 'sans-serif' }}>
       <h1>IAM Platform</h1>
-      {keycloak.authenticated ? (
+      {state.status === 'signed-in' ? (
         <div>
-          <p>✅ Logged in as: <strong>{keycloak.tokenParsed?.preferred_username}</strong></p>
-          <p>Email: {keycloak.tokenParsed?.email}</p>
-          <p>Roles: {keycloak.tokenParsed?.realm_access?.roles?.join(', ')}</p>
-          <button onClick={() => keycloak.logout()}>Logout</button>
+          <p>✅ Logged in as: <strong>{state.session.username ?? state.session.sub}</strong></p>
+          <p>Email: {state.session.email}</p>
+          <p>Roles: {state.roles.join(', ')}</p>
+          <button onClick={() => void logout()}>Logout</button>
         </div>
       ) : (
         <div>
-          <p>You are not logged in.</p>
-          <button onClick={() => keycloak.login()}>Login with SSO</button>
+          <p>You are not logged in. ({state.error})</p>
+          <button onClick={() => void login()}>Login with SSO</button>
         </div>
       )}
     </div>
