@@ -29,7 +29,7 @@ CI (`.github/workflows/identity-core.yml`) checks the standard-library-only rule
 | Discovery | `/.well-known/openid-configuration`, `/.well-known/oauth-authorization-server` (appended and RFC 8414 inserted form) | #107 |
 | Authorization | `/oauth2/authorize` (GET and POST): exact redirect URIs, PKCE S256 required, code flow only; login form posts to `/oauth2/login` | #123, #127, #131 |
 | Token | `/oauth2/token`: code grant with PKCE; access token is an RFC 9068 JWT (`at+jwt`, 10 min); ID token RS256 (10 min) | #136, #141, #145, #149 |
-| UserInfo | `/oauth2/userinfo` | #153 (planned) |
+| UserInfo | `/oauth2/userinfo` (GET, POST; Bearer header only): claims by scope (`profile`, `email`) | #153 |
 | JWKS | `/oauth2/jwks`: public, `Cache-Control: public, max-age=300`, strong ETag (`If-None-Match` gives 304) | #115 |
 | End session | `/oauth2/logout` | #165 (planned) |
 
