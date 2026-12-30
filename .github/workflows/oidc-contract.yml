@@ -1,14 +1,19 @@
 name: OIDC contract tests
 
-# Runs the provider-agnostic OIDC contract suite (tests/oidc-contract) against the Keycloak reference.
-# NOTE: needs infra/docker/docker-compose.local.yml (Keycloak 26.6.1) and the realm export in iam/keycloak/realms.
+# Runs the provider-agnostic OIDC contract suite (tests/oidc-contract) against both identity engines,
+# side by side: Keycloak (the reference, must pass) and the own core in apps/identity-core.
+# The own-core column may fail without failing the pipeline until P1 ends (2027-01-27, story #106);
+# after that, remove continue-on-error so it must pass too.
 on:
   pull_request:
     paths:
       - 'tests/oidc-contract/**'
       - 'iam/keycloak/**'
       - 'infra/docker/docker-compose.local.yml'
+      - 'apps/identity-core/**'
       - '.github/workflows/oidc-contract.yml'
+  push:
+    branches: [ develop ]
   workflow_dispatch:
 
 permissions:
@@ -16,11 +21,26 @@ permissions:
 
 jobs:
   contract:
-    name: OIDC contract tests vs Keycloak
+    name: OIDC contract tests vs ${{ matrix.engine }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: keycloak
+            service: keycloak
+            issuer: http://localhost:8080/realms/iam-platform
+            ready: http://localhost:8080/realms/iam-platform/.well-known/openid-configuration
+            allowed_to_fail: false
+          - engine: own-core
+            service: identity-core
+            issuer: http://localhost:8081
+            ready: http://localhost:8081/readyz
+            allowed_to_fail: true   # until P1 ends (2027-01-27), story #106
+    continue-on-error: ${{ matrix.allowed_to_fail }}
     env:
-      ISSUER: http://localhost:8080/realms/iam-platform
+      ISSUER: ${{ matrix.issuer }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -32,20 +52,20 @@ jobs:
           cache: npm
           cache-dependency-path: tests/oidc-contract/package-lock.json
 
-      - name: Start Keycloak
-        run: docker compose -f infra/docker/docker-compose.local.yml up -d keycloak
+      - name: Start ${{ matrix.engine }}
+        run: docker compose -f infra/docker/docker-compose.local.yml up -d --build ${{ matrix.service }}
 
-      - name: Wait for Keycloak (realm discovery document)
+      - name: Wait for ${{ matrix.engine }}
         run: |
           for i in $(seq 1 60); do
-            if curl -fsS "$ISSUER/.well-known/openid-configuration" > /dev/null; then
-              echo "Keycloak is ready after about $((i * 5)) s"
+            if curl -fsS "${{ matrix.ready }}" > /dev/null; then
+              echo "${{ matrix.engine }} is ready after about $((i * 5)) s"
               exit 0
             fi
             sleep 5
           done
-          echo "Keycloak did not become ready in 300 s" >&2
-          docker compose -f infra/docker/docker-compose.local.yml logs keycloak | tail -n 100
+          echo "${{ matrix.engine }} did not become ready in 300 s" >&2
+          docker compose -f infra/docker/docker-compose.local.yml logs ${{ matrix.service }} | tail -n 100
           exit 1
 
       - name: Install test dependencies
@@ -76,14 +96,21 @@ jobs:
           p=$(grep -E '^# pass ' results.tap | awk '{print $3}')
           f=$(grep -E '^# fail ' results.tap | awk '{print $3}')
           k=$(grep -E '^# skipped ' results.tap | awk '{print $3}')
-          echo "::notice title=OIDC contract summary::tests=$t pass=$p fail=$f skipped=$k"
+          echo "::notice title=OIDC contract summary (${{ matrix.engine }})::tests=$t pass=$p fail=$f skipped=$k"
+          {
+            echo "### OIDC contract: ${{ matrix.engine }}"
+            echo ""
+            echo "| Engine | Tests | Pass | Fail | Skipped | Must pass |"
+            echo "|---|---|---|---|---|---|"
+            echo "| ${{ matrix.engine }} | $t | $p | $f | $k | ${{ matrix.allowed_to_fail && 'not yet (until end of P1)' || 'yes' }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
           grep -E '^\s*not ok ' results.tap | head -40 | while read -r l; do echo "::error title=OIDC contract failing test::$l"; done
           grep -E '^\s*ok .*# SKIP' results.tap | head -40 | while read -r l; do echo "::warning title=OIDC contract skipped test::$l"; done
 
-      - name: Keycloak logs on failure
+      - name: ${{ matrix.engine }} logs on failure
         if: failure()
-        run: docker compose -f infra/docker/docker-compose.local.yml logs keycloak | tail -n 200
+        run: docker compose -f infra/docker/docker-compose.local.yml logs ${{ matrix.service }} | tail -n 200
 
-      - name: Stop Keycloak
+      - name: Stop ${{ matrix.engine }}
         if: always()
         run: docker compose -f infra/docker/docker-compose.local.yml down -v
