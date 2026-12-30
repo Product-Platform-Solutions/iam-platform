@@ -22,6 +22,9 @@ Or without Docker: `go run ./cmd/identity-core` (listens on `:8081`, set `ADDR` 
 CI (`.github/workflows/identity-core.yml`) checks the standard-library-only rule, `gofmt`, `go vet`, unit tests with the race detector, a short fuzz run per fuzz target, and that the container starts healthy.
 
 ## OpenID provider (P1, epic #28)
+
+To see it working with the web app (no Keycloak), follow [docs/demo/own-core-demo.md](../../docs/demo/own-core-demo.md).
+
 `oidc/` is the own OpenID provider. One setting, `ISSUER` (default `http://localhost:8081`; https required except on localhost), gives every URL; routes are served under the issuer's path.
 
 | Endpoint | Path | Story |

@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -147,4 +148,14 @@ func (d *DevUsers) User(_ context.Context, sub string) (User, bool) {
 		return User{}, false
 	}
 	return u.User, true
+}
+
+// All returns every dev user, sorted by username.
+func (d *DevUsers) All() []User {
+	out := make([]User, 0, len(d.byName))
+	for _, u := range d.byName {
+		out = append(out, u.User)
+	}
+	slices.SortFunc(out, func(a, b User) int { return strings.Compare(a.Username, b.Username) })
+	return out
 }

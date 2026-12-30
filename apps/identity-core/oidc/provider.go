@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/oidc/keys"
@@ -24,6 +25,9 @@ type Config struct {
 	Store *Store
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
+	// CORSOrigins are the browser origins (scheme://host[:port]) whose
+	// single-page apps may call the token endpoint directly.
+	CORSOrigins []string
 }
 
 // Provider is the OpenID provider.
@@ -69,6 +73,20 @@ func (p *Provider) Sweep(ctx context.Context, interval time.Duration) {
 	}
 }
 
+// Users returns the provider's user checker.
+func (p *Provider) Users() Users { return p.cfg.Users }
+
+// Subject validates an access token this provider issued and returns its
+// subject. It lets in-process APIs accept the provider's tokens without an
+// HTTP call to UserInfo.
+func (p *Provider) Subject(_ context.Context, accessToken string) (string, error) {
+	c, err := p.ValidateAccessToken(accessToken)
+	if err != nil {
+		return "", err
+	}
+	return c.Sub, nil
+}
+
 // Keys returns the signing key manager.
 func (p *Provider) Keys() *keys.Manager { return p.cfg.Keys }
 
@@ -96,11 +114,41 @@ func (p *Provider) Routes(handle func(pattern string, h http.Handler)) {
 	handle("GET "+iss.Path()+PathAuthorize, http.HandlerFunc(p.authorize))
 	handle("POST "+iss.Path()+PathAuthorize, http.HandlerFunc(p.authorize))
 	handle("POST "+iss.Path()+PathLogin, http.HandlerFunc(p.login))
-	handle("POST "+iss.Path()+PathToken, http.HandlerFunc(p.token))
+	handle("POST "+iss.Path()+PathToken, p.tokenCORS(http.HandlerFunc(p.token)))
+	handle("OPTIONS "+iss.Path()+PathToken, p.tokenCORS(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })))
 	for _, m := range []string{"GET ", "POST "} {
 		handle(m+iss.Path()+PathUserInfo, http.HandlerFunc(p.userinfo))
 	}
 	handle("OPTIONS "+iss.Path()+PathUserInfo, http.HandlerFunc(userinfoPreflight))
 	handle("GET "+iss.Path()+PathEndSessn, http.HandlerFunc(p.endSession))
 	handle("POST "+iss.Path()+PathEndSessn, http.HandlerFunc(p.endSession))
+}
+
+// tokenCORS lets the listed browser origins call the token endpoint, so a
+// single-page app (a public client) can redeem its code. Credentials are
+// never allowed: the endpoint takes no cookies.
+func (p *Provider) tokenCORS(next http.Handler) http.Handler {
+	allowed := map[string]bool{}
+	for _, o := range p.cfg.CORSOrigins {
+		if o = strings.TrimRight(strings.TrimSpace(o), "/"); o != "" {
+			allowed[o] = true
+		}
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Add("Vary", "Origin")
+		origin := r.Header.Get("Origin")
+		if origin != "" && allowed[origin] {
+			h.Set("Access-Control-Allow-Origin", origin)
+			if r.Method == http.MethodOptions {
+				h.Set("Access-Control-Allow-Methods", "POST")
+				h.Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+				h.Set("Access-Control-Max-Age", "600")
+			}
+		} else if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }

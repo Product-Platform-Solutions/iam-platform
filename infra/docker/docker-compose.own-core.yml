@@ -1,0 +1,19 @@
+# Runs the web app on the own identity core instead of Keycloak (demo setup).
+#
+#   docker compose -f infra/docker/docker-compose.local.yml \
+#                  -f infra/docker/docker-compose.own-core.yml up -d --build identity-core frontend
+#
+# Then open http://localhost:5173 and sign in as testuser / Test@1234.
+# Keycloak is not started. See docs/demo/own-core-demo.md.
+services:
+  identity-core:
+    environment:
+      ENGINE: memory          # own engine; with no OIDC_ISSUER it trusts the own provider's tokens
+      OIDC_ISSUER: ""
+  frontend:
+    environment:
+      VITE_OIDC_ISSUER: http://localhost:8081
+      VITE_IDENTITY_API_URL: http://localhost:8081
+    depends_on: !override
+      identity-core:
+        condition: service_started

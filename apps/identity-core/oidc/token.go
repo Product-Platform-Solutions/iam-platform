@@ -1,6 +1,7 @@
 package oidc
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -156,6 +157,16 @@ func (p *Provider) issueTokens(client Client, sub string, scopes []string, nonce
 		return TokenResponse{}, &tokenError{http.StatusInternalServerError, "server_error", ""}
 	}
 	idClaims := p.idTokenClaims(client, sub, nonce, sid, at, authTime.Unix(), now.Unix(), now.Add(IDTokenTTL).Unix())
+	// The profile and email claims the scopes grant go in the ID token too
+	// (OIDC Core 5.4 allows it), as Keycloak does, so an app can greet the
+	// user without a UserInfo call.
+	if u, ok := p.cfg.Users.User(context.Background(), sub); ok {
+		for k, v := range ScopeClaims(u, scopes) {
+			if k != "sub" {
+				idClaims[k] = v
+			}
+		}
+	}
 	idt, err := p.signJWT("JWT", idClaims)
 	if err != nil {
 		return TokenResponse{}, &tokenError{http.StatusInternalServerError, "server_error", ""}
