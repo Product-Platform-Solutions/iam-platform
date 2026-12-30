@@ -55,7 +55,7 @@ func (p *Provider) ValidateAccessToken(tok string) (AccessClaims, error) {
 		c.Exp <= now || c.Iat > now+60 || c.Exp-c.Iat > int64(AccessTokenTTL/time.Second) {
 		return AccessClaims{}, errBadAccessToken
 	}
-	if p.store.GrantRevoked(c.GrantID) {
+	if p.store.GrantRevoked(c.GrantID) || p.store.SessionEnded(c.Sid, p.now()) {
 		return AccessClaims{}, errBadAccessToken
 	}
 	return c, nil

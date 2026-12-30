@@ -43,7 +43,7 @@ func (p *Provider) currentSession(r *http.Request) (Session, bool) {
 	if err != nil {
 		return Session{}, false
 	}
-	return p.store.SessionByCookie(c.Value)
+	return p.store.SessionByCookie(c.Value, p.now())
 }
 
 // continueAuthorize runs once the request is valid: reuse a session,
@@ -132,7 +132,7 @@ func (p *Provider) login(w http.ResponseWriter, r *http.Request) {
 	setCookie(w, p.loginCookie(), "", http.SameSiteStrictMode, -1)
 	// A new session value on every sign-in (no session fixation).
 	value, sess := p.store.NewSession(user.Sub, now)
-	setCookie(w, p.sessionCookie(), value, http.SameSiteLaxMode, 0)
+	setCookie(w, p.sessionCookie(), value, http.SameSiteLaxMode, int(p.store.Policy.Max.Seconds()))
 	p.issueCode(w, r, pl.Req, sess)
 }
 

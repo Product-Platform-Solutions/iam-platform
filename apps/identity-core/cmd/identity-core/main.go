@@ -12,6 +12,8 @@
 //	                 store is in memory anyway.
 //	DEV_USERS        user:password[,user:password]; temporary password check
 //	                 until P2, refused unless ISSUER is on localhost
+//	SESSION_IDLE     sign-in session idle timeout (default 30m)
+//	SESSION_MAX      sign-in session absolute timeout (default 10h)
 //	KEY_ROTATE_AFTER age at which the signing key is replaced (Go duration,
 //	                 default 720h)
 //	KEY_OVERLAP      how long a replaced key stays published (default 24h,
@@ -245,7 +247,17 @@ func newProvider(ctx context.Context, log *slog.Logger, getenv func(string) stri
 	if err != nil {
 		return nil, err
 	}
-	return oidc.New(oidc.Config{Issuer: iss, Keys: km, Clients: clients, Users: users})
+	store := oidc.NewStore()
+	for name, dst := range map[string]*time.Duration{"SESSION_IDLE": &store.Policy.Idle, "SESSION_MAX": &store.Policy.Max} {
+		if v := getenv(name); v != "" {
+			d, err := time.ParseDuration(v)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", name, err)
+			}
+			*dst = d
+		}
+	}
+	return oidc.New(oidc.Config{Issuer: iss, Keys: km, Clients: clients, Users: users, Store: store})
 }
 
 // rotationPolicy reads KEY_ROTATE_AFTER and KEY_OVERLAP.

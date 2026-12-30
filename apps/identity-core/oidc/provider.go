@@ -42,6 +42,9 @@ func New(cfg Config) (*Provider, error) {
 	if cfg.Store == nil {
 		cfg.Store = NewStore()
 	}
+	if p := cfg.Store.Policy; p.Idle <= 0 || p.Max <= 0 || p.Idle > p.Max {
+		return nil, errors.New("oidc: session idle timeout must be positive and not longer than the absolute timeout")
+	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}

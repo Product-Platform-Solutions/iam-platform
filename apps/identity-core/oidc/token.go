@@ -138,7 +138,7 @@ func (p *Provider) codeGrant(client Client, form map[string][]string) (TokenResp
 	// the session (sub-task #148).
 	res.RefreshToken = p.store.NewFamily(Family{
 		ID: ac.GrantID, ClientID: client.ID, Sub: ac.Sub, Scopes: ac.Scopes,
-		SessionID: ac.SessionID, AuthTime: ac.AuthTime, Expires: now.Add(RefreshTokenTTL),
+		SessionID: ac.SessionID, AuthTime: ac.AuthTime, Expires: now.Add(min(RefreshTokenTTL, p.store.Policy.Max)),
 	})
 	return res, nil
 }

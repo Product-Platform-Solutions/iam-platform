@@ -57,8 +57,24 @@ type AuthCode struct {
 	GrantID string
 }
 
+// SessionPolicy is how long sessions last (story #161).
+type SessionPolicy struct {
+	// Idle ends a session after this long without activity (signing in,
+	// reusing the session at the authorization endpoint, or refreshing).
+	Idle time.Duration
+	// Max ends a session this long after sign-in, however active.
+	Max time.Duration
+}
+
+// DefaultSessionPolicy matches Keycloak's defaults: 30 minutes idle, 10 hours
+// absolute.
+var DefaultSessionPolicy = SessionPolicy{Idle: 30 * time.Minute, Max: 10 * time.Hour}
+
 // Store keeps the provider's short-lived state. P1 is in memory (ADR 0004).
+// Sessions are kept server side (sub-task #162); the browser holds only a
+// random cookie value.
 type Store struct {
+	Policy   SessionPolicy
 	mu       sync.Mutex
 	pending  map[string]*PendingLogin
 	sessions map[string]*Session
@@ -67,6 +83,9 @@ type Store struct {
 	revoked  map[string]time.Time // grant ID -> when it was revoked
 	families map[string]*Family   // family ID (= grant ID) -> family
 	refresh  map[string]refreshEntry
+	// endedSIDs remembers ended sessions until their tokens have expired.
+	endedSIDs map[string]time.Time
+	sids      map[string]string // sid claim -> session store key
 }
 
 type usedCode struct {
@@ -76,7 +95,7 @@ type usedCode struct {
 
 // NewStore returns an empty in-memory store.
 func NewStore() *Store {
-	return &Store{pending: map[string]*PendingLogin{}, sessions: map[string]*Session{}, codes: map[string]*AuthCode{}, used: map[string]usedCode{}, revoked: map[string]time.Time{}, families: map[string]*Family{}, refresh: map[string]refreshEntry{}}
+	return &Store{Policy: DefaultSessionPolicy, pending: map[string]*PendingLogin{}, sessions: map[string]*Session{}, codes: map[string]*AuthCode{}, used: map[string]usedCode{}, revoked: map[string]time.Time{}, families: map[string]*Family{}, refresh: map[string]refreshEntry{}, endedSIDs: map[string]time.Time{}, sids: map[string]string{}}
 }
 
 // PutPending stores a pending login and returns its handle.
@@ -119,21 +138,80 @@ func (s *Store) NewSession(sub string, now time.Time) (string, Session) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.sessions[sess.ID] = &sess
+	s.sids[sessionSID(sess.ID)] = sess.ID
 	return v, sess
 }
 
-// SessionByCookie returns the session for a cookie value.
-func (s *Store) SessionByCookie(v string) (Session, bool) {
+// SessionByCookie returns the live session for a cookie value and records
+// the activity.
+func (s *Store) SessionByCookie(v string, now time.Time) (Session, bool) {
 	if v == "" {
 		return Session{}, false
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	sess, ok := s.sessions[lookupKey(v)]
+	return s.touchLocked(lookupKey(v), now)
+}
+
+// touchLocked enforces the timeouts (sub-task #163): an expired session is
+// deleted, a live one has its activity recorded.
+func (s *Store) touchLocked(id string, now time.Time) (Session, bool) {
+	sess, ok := s.sessions[id]
 	if !ok {
 		return Session{}, false
 	}
+	if s.expiredLocked(sess, now) {
+		s.endLocked(id, now)
+		return Session{}, false
+	}
+	sess.LastSeen = now
 	return *sess, true
+}
+
+func (s *Store) expiredLocked(sess *Session, now time.Time) bool {
+	return !now.Before(sess.LastSeen.Add(s.Policy.Idle)) || !now.Before(sess.Created.Add(s.Policy.Max))
+}
+
+// endLocked deletes a session and revokes every grant issued in it, so its
+// refresh and access tokens stop working (sub-task #164).
+func (s *Store) endLocked(id string, now time.Time) {
+	delete(s.sessions, id)
+	for fid, f := range s.families {
+		if f.SessionID == id {
+			s.revoked[fid] = now
+		}
+	}
+	sid := sessionSID(id)
+	delete(s.sids, sid)
+	s.endedSIDs[sid] = now
+}
+
+// SessionEnded reports whether the session behind a token's sid claim has
+// ended, by timeout or logout.
+func (s *Store) SessionEnded(sid string, now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ended := s.endedSIDs[sid]; ended {
+		return true
+	}
+	id, ok := s.sids[sid]
+	if !ok {
+		return true // unknown: never existed or already swept
+	}
+	if s.expiredLocked(s.sessions[id], now) {
+		s.endLocked(id, now)
+		return true
+	}
+	return false
+}
+
+// EndSession ends a session by its store key.
+func (s *Store) EndSession(id string, now time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.sessions[id]; ok {
+		s.endLocked(id, now)
+	}
 }
 
 // PutCode stores a code record and returns the code.
@@ -195,6 +273,16 @@ func (s *Store) Sweep(now time.Time) {
 	for k, c := range s.codes {
 		if !now.Before(c.Expires) {
 			delete(s.codes, k)
+		}
+	}
+	for id, sess := range s.sessions {
+		if s.expiredLocked(sess, now) {
+			s.endLocked(id, now)
+		}
+	}
+	for sid, at := range s.endedSIDs {
+		if now.After(at.Add(RefreshTokenTTL)) {
+			delete(s.endedSIDs, sid)
 		}
 	}
 	for id, f := range s.families {
