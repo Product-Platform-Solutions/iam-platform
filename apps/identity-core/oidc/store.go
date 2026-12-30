@@ -86,6 +86,12 @@ type Store struct {
 	// endedSIDs remembers ended sessions until their tokens have expired.
 	endedSIDs map[string]time.Time
 	sids      map[string]string // sid claim -> session store key
+	confirms  map[string]logoutConfirm
+}
+
+type logoutConfirm struct {
+	sessionID string
+	expires   time.Time
 }
 
 type usedCode struct {
@@ -95,7 +101,7 @@ type usedCode struct {
 
 // NewStore returns an empty in-memory store.
 func NewStore() *Store {
-	return &Store{Policy: DefaultSessionPolicy, pending: map[string]*PendingLogin{}, sessions: map[string]*Session{}, codes: map[string]*AuthCode{}, used: map[string]usedCode{}, revoked: map[string]time.Time{}, families: map[string]*Family{}, refresh: map[string]refreshEntry{}, endedSIDs: map[string]time.Time{}, sids: map[string]string{}}
+	return &Store{Policy: DefaultSessionPolicy, pending: map[string]*PendingLogin{}, sessions: map[string]*Session{}, codes: map[string]*AuthCode{}, used: map[string]usedCode{}, revoked: map[string]time.Time{}, families: map[string]*Family{}, refresh: map[string]refreshEntry{}, endedSIDs: map[string]time.Time{}, sids: map[string]string{}, confirms: map[string]logoutConfirm{}}
 }
 
 // PutPending stores a pending login and returns its handle.
@@ -280,6 +286,11 @@ func (s *Store) Sweep(now time.Time) {
 			s.endLocked(id, now)
 		}
 	}
+	for k, c := range s.confirms {
+		if !now.Before(c.expires) {
+			delete(s.confirms, k)
+		}
+	}
 	for sid, at := range s.endedSIDs {
 		if now.After(at.Add(RefreshTokenTTL)) {
 			delete(s.endedSIDs, sid)
@@ -301,4 +312,34 @@ func (s *Store) Sweep(now time.Time) {
 			delete(s.used, k)
 		}
 	}
+}
+
+// EndSessionBySID ends the session a sid claim names, if it is still live.
+func (s *Store) EndSessionBySID(sid string, now time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if id, ok := s.sids[sid]; ok {
+		s.endLocked(id, now)
+	}
+}
+
+// NewLogoutConfirm returns a single-use value for the sign-out
+// confirmation form, bound to one session.
+func (s *Store) NewLogoutConfirm(sessionID string, expires time.Time) string {
+	v := newSecret()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.confirms[lookupKey(v)] = logoutConfirm{sessionID: sessionID, expires: expires}
+	return v
+}
+
+// TakeLogoutConfirm uses up a confirmation value; it is valid only for the
+// session it was made for, once, before it expires.
+func (s *Store) TakeLogoutConfirm(v, sessionID string, now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k := lookupKey(v)
+	c, ok := s.confirms[k]
+	delete(s.confirms, k)
+	return ok && c.sessionID == sessionID && now.Before(c.expires)
 }

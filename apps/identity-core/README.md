@@ -31,9 +31,9 @@ CI (`.github/workflows/identity-core.yml`) checks the standard-library-only rule
 | Token | `/oauth2/token`: code grant with PKCE; access token is an RFC 9068 JWT (`at+jwt`, 10 min); ID token RS256 (10 min) with `iss`, `sub`, `aud`, `azp`, `exp`, `iat`, `auth_time`, `nonce`, `at_hash`, `sid` | #136, #157, #141, #145, #149 |
 | UserInfo | `/oauth2/userinfo` (GET, POST; Bearer header only): claims by scope (`profile`, `email`) | #153 |
 | JWKS | `/oauth2/jwks`: public, `Cache-Control: public, max-age=300`, strong ETag (`If-None-Match` gives 304) | #115 |
-| End session | `/oauth2/logout` | #165 (planned) |
+| End session | `/oauth2/logout` (GET, POST): RP-initiated logout; immediate with a valid `id_token_hint` for the current session, otherwise the user confirms; redirects only to a registered `post_logout_redirect_uri` | #165 |
 
-The discovery document advertises the P1 target; planned endpoints answer 404 until their story merges.
+Every endpoint the discovery document advertises is served.
 
 Packages:
 - `oidc/jose`: JWS compact (RS256, ES256), public JWKs, RFC 7638 thumbprints. Verification never accepts `none` or HMAC, never takes a key from the token (`jku`, `jwk`, `x5u`, `x5c`), and rejects `crit`, `b64` and duplicate header members.
