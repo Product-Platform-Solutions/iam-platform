@@ -150,17 +150,12 @@ func (p *Provider) issueTokens(client Client, sub string, scopes []string, nonce
 		"iss": p.cfg.Issuer.String(), "sub": sub, "aud": p.cfg.Issuer.String(),
 		"client_id": client.ID, "scope": scope, "jti": newSecret()[:22],
 		"iat": now.Unix(), "exp": now.Add(AccessTokenTTL).Unix(), "gid": grantID,
+		"auth_time": authTime.Unix(), "sid": sessionSID(sid),
 	})
 	if err != nil {
 		return TokenResponse{}, &tokenError{http.StatusInternalServerError, "server_error", ""}
 	}
-	idClaims := map[string]any{
-		"iss": p.cfg.Issuer.String(), "sub": sub, "aud": client.ID,
-		"iat": now.Unix(), "exp": now.Add(IDTokenTTL).Unix(),
-	}
-	if nonce != "" {
-		idClaims["nonce"] = nonce
-	}
+	idClaims := p.idTokenClaims(client, sub, nonce, sid, at, authTime.Unix(), now.Unix(), now.Add(IDTokenTTL).Unix())
 	idt, err := p.signJWT("JWT", idClaims)
 	if err != nil {
 		return TokenResponse{}, &tokenError{http.StatusInternalServerError, "server_error", ""}
