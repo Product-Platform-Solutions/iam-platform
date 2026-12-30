@@ -52,6 +52,9 @@ type AuthCode struct {
 	SessionID     string
 	AuthTime      time.Time
 	Expires       time.Time
+	// GrantID names everything issued from this code; a replayed code
+	// revokes it (RFC 6749 4.1.2), and refresh-token families reuse it.
+	GrantID string
 }
 
 // Store keeps the provider's short-lived state. P1 is in memory (ADR 0004).
@@ -60,11 +63,18 @@ type Store struct {
 	pending  map[string]*PendingLogin
 	sessions map[string]*Session
 	codes    map[string]*AuthCode
+	used     map[string]usedCode  // taken codes, kept until they would have expired
+	revoked  map[string]time.Time // grant ID -> when it was revoked
+}
+
+type usedCode struct {
+	grantID string
+	expires time.Time
 }
 
 // NewStore returns an empty in-memory store.
 func NewStore() *Store {
-	return &Store{pending: map[string]*PendingLogin{}, sessions: map[string]*Session{}, codes: map[string]*AuthCode{}}
+	return &Store{pending: map[string]*PendingLogin{}, sessions: map[string]*Session{}, codes: map[string]*AuthCode{}, used: map[string]usedCode{}, revoked: map[string]time.Time{}}
 }
 
 // PutPending stores a pending login and returns its handle.
@@ -134,17 +144,41 @@ func (s *Store) PutCode(c AuthCode) string {
 }
 
 // TakeCode removes and returns a code: a code can be taken once
-// (RFC 6749 4.1.2). Expired codes are not returned.
+// (RFC 6749 4.1.2). Expired codes are not returned. Taking a code that was
+// already taken revokes the grant it started, so tokens issued from it stop
+// working.
 func (s *Store) TakeCode(code string, now time.Time) (AuthCode, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	k := lookupKey(code)
 	c, ok := s.codes[k]
 	delete(s.codes, k)
-	if !ok || !now.Before(c.Expires) {
+	if !ok {
+		if u, replay := s.used[k]; replay && u.grantID != "" {
+			s.revoked[u.grantID] = now
+		}
+		return AuthCode{}, false
+	}
+	s.used[k] = usedCode{grantID: c.GrantID, expires: c.Expires}
+	if !now.Before(c.Expires) {
 		return AuthCode{}, false
 	}
 	return *c, true
+}
+
+// RevokeGrant marks a grant revoked.
+func (s *Store) RevokeGrant(id string, now time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.revoked[id] = now
+}
+
+// GrantRevoked reports whether a grant was revoked.
+func (s *Store) GrantRevoked(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.revoked[id]
+	return ok
 }
 
 // Sweep drops expired pending logins and codes.
@@ -159,6 +193,12 @@ func (s *Store) Sweep(now time.Time) {
 	for k, c := range s.codes {
 		if !now.Before(c.Expires) {
 			delete(s.codes, k)
+		}
+	}
+	for k, u := range s.used {
+		// Keep tombstones past expiry long enough to catch a late replay.
+		if now.After(u.expires.Add(10 * time.Minute)) {
+			delete(s.used, k)
 		}
 	}
 }
