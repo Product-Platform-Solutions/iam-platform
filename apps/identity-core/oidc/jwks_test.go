@@ -1,14 +1,17 @@
 package oidc
 
 import (
+	"context"
 	"crypto"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/oidc/jose"
+	"github.com/Product-Platform-Solutions/iam-platform/apps/identity-core/oidc/keys"
 )
 
 func fetchJWKS(t *testing.T, mux http.Handler, hdr map[string]string) (*httptest.ResponseRecorder, jose.JWKSet) {
@@ -172,4 +175,51 @@ func FuzzETagMatches(f *testing.F) {
 			t.Fatalf("%q matched", header)
 		}
 	})
+}
+
+// Story #119 through the endpoint: the retired key stays in the JWKS during
+// the overlap and disappears after it.
+func TestJWKSAcrossRotation(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
+	s, _ := keys.NewSealer(make([]byte, 32))
+	km, _ := keys.NewManager(keys.Options{Store: keys.NewMemory(), Sealer: s, Alg: jose.ES256, Now: func() time.Time { return now }})
+	if err := km.Ensure(ctx); err != nil {
+		t.Fatal(err)
+	}
+	iss, _ := ParseIssuer("http://localhost:8081")
+	p, err := New(Config{Issuer: iss, Keys: km})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	p.Routes(func(pat string, h http.Handler) { mux.Handle(pat, h) })
+	kids := func() []string {
+		_, set := fetchJWKS(t, mux, nil)
+		var out []string
+		for _, k := range set.Keys {
+			out = append(out, k.Kid)
+		}
+		return out
+	}
+	old, _ := km.Signing()
+	rec, _ := fetchJWKS(t, mux, nil)
+	etag := rec.Header().Get("ETag")
+	if _, err := km.Rotate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := km.Signing()
+	if got := kids(); len(got) != 2 || got[0] != cur.ID || got[1] != old.ID {
+		t.Fatalf("during overlap %v", got)
+	}
+	if r, _ := fetchJWKS(t, mux, map[string]string{"If-None-Match": etag}); r.Code != http.StatusOK {
+		t.Error("ETag did not change after rotation")
+	}
+	now = now.Add(25 * time.Hour)
+	if _, err := km.Prune(ctx, 24*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if got := kids(); len(got) != 1 || got[0] != cur.ID {
+		t.Fatalf("after overlap %v", got)
+	}
 }

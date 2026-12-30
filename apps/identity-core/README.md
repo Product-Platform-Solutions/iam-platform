@@ -41,6 +41,8 @@ Packages:
 
 Make a key-encryption key: `head -c 32 /dev/urandom | base64`.
 
+Rotation (#119): a job checks hourly. When the signing key is older than `KEY_ROTATE_AFTER` (default 720h) a new key takes over signing and the old one is retired; the retired key stays in the JWKS for `KEY_OVERLAP` (default 24h, at least 1h, which outlasts the 5-minute JWKS cache and every token signed before the rotation) and is then deleted.
+
 ## HTTP API served to the web app (story #97)
 - `POST /v1/login/start`: public. Returns the authorization URL for a code flow with PKCE (S256).
 - `GET /v1/users/{userId}/roles`: the caller's own roles. Needs `Authorization: Bearer <access token>`; the token is checked with the provider's UserInfo endpoint (`OIDC_ISSUER`) and its `sub` must equal `userId`. Missing or bad tokens get a 401 with an RFC 6750 `WWW-Authenticate` challenge; another user's ID gets a 403.

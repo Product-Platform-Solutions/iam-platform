@@ -10,6 +10,10 @@
 //	                 rest (AES-256-GCM). If unset, a random one is made at
 //	                 start-up and a warning is logged: fine for P1, whose key
 //	                 store is in memory anyway.
+//	KEY_ROTATE_AFTER age at which the signing key is replaced (Go duration,
+//	                 default 720h)
+//	KEY_OVERLAP      how long a replaced key stays published (default 24h,
+//	                 at least 1h)
 //	ENGINE           memory (default) or keycloak
 //	CORS_ORIGINS     comma-separated browser origins allowed to call /v1
 //	                 (default http://localhost:5173)
@@ -77,6 +81,10 @@ func run(log *slog.Logger, addr string) error {
 	if err != nil {
 		return err
 	}
+	rot, err := rotationPolicy(os.Getenv)
+	if err != nil {
+		return err
+	}
 	s := server.New(log, version, checks)
 	op.Routes(s.Handle)
 	s.MountAPI(server.APIConfig{
@@ -95,6 +103,7 @@ func run(log *slog.Logger, addr string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	go op.Keys().Run(ctx, rot, log)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	s.SetReady(true)
@@ -225,4 +234,19 @@ func newProvider(ctx context.Context, log *slog.Logger, getenv func(string) stri
 		log.Info("signing key ready", "kid", k.ID, "alg", k.Alg)
 	}
 	return oidc.New(oidc.Config{Issuer: iss, Keys: km})
+}
+
+// rotationPolicy reads KEY_ROTATE_AFTER and KEY_OVERLAP.
+func rotationPolicy(getenv func(string) string) (keys.Rotation, error) {
+	var r keys.Rotation
+	for name, dst := range map[string]*time.Duration{"KEY_ROTATE_AFTER": &r.After, "KEY_OVERLAP": &r.Overlap} {
+		if v := getenv(name); v != "" {
+			d, err := time.ParseDuration(v)
+			if err != nil {
+				return r, fmt.Errorf("%s: %w", name, err)
+			}
+			*dst = d
+		}
+	}
+	return r.WithDefaults()
 }

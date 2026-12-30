@@ -32,6 +32,9 @@ func New(cfg Config) (*Provider, error) {
 	return &Provider{cfg: cfg, meta: NewMetadata(cfg.Issuer)}, nil
 }
 
+// Keys returns the signing key manager.
+func (p *Provider) Keys() *keys.Manager { return p.cfg.Keys }
+
 // Metadata returns the discovery document.
 func (p *Provider) Metadata() Metadata { return p.meta }
 

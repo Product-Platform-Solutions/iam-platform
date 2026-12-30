@@ -7,6 +7,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/base64"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -209,3 +210,5 @@ func FuzzSealerOpen(f *testing.F) {
 		_, _ = s.Open(Record{ID: id, Alg: jose.ES256, Sealed: sealed})
 	})
 }
+
+func discard() *slog.Logger { return slog.New(slog.DiscardHandler) }
