@@ -1,0 +1,72 @@
+name: identity-core
+
+# Lint, unit tests and the dependency rule (ADR 0003) for the own identity core.
+on:
+  pull_request:
+    paths:
+      - 'apps/identity-core/**'
+      - '.github/workflows/identity-core.yml'
+  push:
+    branches: [ develop, main ]
+    paths:
+      - 'apps/identity-core/**'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: apps/identity-core
+
+jobs:
+  test:
+    name: Lint and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/identity-core/go.mod
+          cache: false
+      - name: Standard library only (ADR 0003)
+        run: |
+          if grep -Eq '^\s*require\b' go.mod; then
+            echo "::error file=apps/identity-core/go.mod::Third-party modules are not allowed in the security core (ADR 0003). An exception needs its own ADR."
+            exit 1
+          fi
+      - name: Formatting (gofmt)
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "::error::Run gofmt -w on: $unformatted"
+            exit 1
+          fi
+      - name: Vet
+        run: go vet ./...
+      - name: Unit tests (race detector)
+        run: go test -race -count=1 ./...
+      - name: Fuzz smoke test (30 s per target)
+        run: |
+          for target in $(grep -rhoE '^func (Fuzz[A-Za-z0-9_]+)' --include='*_test.go' . | sed 's/func //'); do
+            pkg=$(grep -rlE "^func ${target}\b" --include='*_test.go' . | xargs dirname)
+            go test "./${pkg#./}" -run='^$' -fuzz="^${target}\$" -fuzztime=30s
+          done
+
+  image:
+    name: Container image builds and reports healthy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build -t identity-core:ci --build-arg VERSION=${{ github.sha }} .
+      - name: Start and wait for health
+        run: |
+          docker run -d --name ic -p 8081:8081 identity-core:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8081/readyz; then echo; exit 0; fi
+            sleep 1
+          done
+          docker logs ic
+          exit 1

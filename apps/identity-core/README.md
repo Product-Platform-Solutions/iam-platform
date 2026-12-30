@@ -10,3 +10,13 @@ Go, standard library only (ADR 0003, ADR 0004).
 ```
 go vet ./... && go test ./...
 ```
+
+## Run it
+```
+docker compose -f infra/docker/docker-compose.local.yml up identity-core   # from the repo root
+curl localhost:8081/healthz   # liveness
+curl localhost:8081/readyz    # readiness
+```
+Or without Docker: `go run ./cmd/identity-core` (listens on `:8081`, set `ADDR` to change it).
+
+CI (`.github/workflows/identity-core.yml`) checks the standard-library-only rule, `gofmt`, `go vet`, unit tests with the race detector, a short fuzz run per fuzz target, and that the container starts healthy.

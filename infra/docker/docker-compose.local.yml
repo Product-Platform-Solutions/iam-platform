@@ -1,4 +1,4 @@
-# Local development stack: Keycloak + the web app. No Traefik / Let's Encrypt / real hostname.
+# Local development stack: Keycloak, the own identity core and the web app. No Traefik / Let's Encrypt / real hostname.
 # Run from the repo root:
 #   docker compose -f infra/docker/docker-compose.local.yml up
 # Then open http://localhost:5173 and sign in as testuser / Test@1234 (you will be asked to set up OTP).
@@ -30,6 +30,16 @@ services:
       timeout: 5s
       retries: 30
       start_period: 20s
+
+  identity-core:
+    # The own identity core (ADR 0002), Go standard library only. Health: http://localhost:8081/healthz
+    build:
+      context: ../../apps/identity-core
+    container_name: iam-identity-core-local
+    environment:
+      ADDR: ":8081"
+    ports:
+      - "8081:8081"
 
   frontend:
     image: node:22
