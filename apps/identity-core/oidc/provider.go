@@ -13,6 +13,8 @@ type Config struct {
 	Issuer Issuer
 	// Keys signs tokens. Ensure must have been called on it.
 	Keys *keys.Manager
+	// Clients are the registered relying parties.
+	Clients Clients
 }
 
 // Provider is the OpenID provider.
@@ -23,8 +25,8 @@ type Provider struct {
 
 // New builds a Provider.
 func New(cfg Config) (*Provider, error) {
-	if cfg.Keys == nil {
-		return nil, errors.New("oidc: Config.Keys is required")
+	if cfg.Keys == nil || cfg.Clients == nil {
+		return nil, errors.New("oidc: Config.Keys and Config.Clients are required")
 	}
 	if _, err := cfg.Keys.Signing(); err != nil {
 		return nil, err
@@ -56,4 +58,6 @@ func (p *Provider) Routes(handle func(pattern string, h http.Handler)) {
 		handle(pat, disc)
 	}
 	handle("GET "+iss.Path()+PathJWKS, http.HandlerFunc(p.jwks))
+	handle("GET "+iss.Path()+PathAuthorize, http.HandlerFunc(p.authorize))
+	handle("POST "+iss.Path()+PathAuthorize, http.HandlerFunc(p.authorize))
 }
