@@ -52,4 +52,5 @@ func (p *Provider) Routes(handle func(pattern string, h http.Handler)) {
 	for _, pat := range patterns {
 		handle(pat, disc)
 	}
+	handle("GET "+iss.Path()+PathJWKS, http.HandlerFunc(p.jwks))
 }

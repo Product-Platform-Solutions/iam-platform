@@ -30,7 +30,7 @@ CI (`.github/workflows/identity-core.yml`) checks the standard-library-only rule
 | Authorization | `/oauth2/authorize` | #123, #127, #131 (planned) |
 | Token | `/oauth2/token` | #136, #141, #145, #149 (planned) |
 | UserInfo | `/oauth2/userinfo` | #153 (planned) |
-| JWKS | `/oauth2/jwks` | #115 (planned) |
+| JWKS | `/oauth2/jwks`: public, `Cache-Control: public, max-age=300`, strong ETag (`If-None-Match` gives 304) | #115 |
 | End session | `/oauth2/logout` | #165 (planned) |
 
 The discovery document advertises the P1 target; planned endpoints answer 404 until their story merges.
