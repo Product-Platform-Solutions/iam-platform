@@ -78,11 +78,11 @@ func main() {
 }
 
 func run(log *slog.Logger, addr string) error {
-	engine, auth, checks, err := setup(os.Getenv)
+	op, err := newProvider(context.Background(), log, os.Getenv)
 	if err != nil {
 		return err
 	}
-	op, err := newProvider(context.Background(), log, os.Getenv)
+	engine, auth, checks, err := setup(os.Getenv, op)
 	if err != nil {
 		return err
 	}
@@ -154,9 +154,20 @@ func envOr(k, def string) string {
 	return def
 }
 
+// RealmRoles are the roles the Keycloak realm export defines; the own engine
+// offers the same ones so the web app behaves alike on both.
+var RealmRoles = []string{"app-admin", "app-user", "app-readonly"}
+
+// devUserRoles mirrors the realm export's role assignments.
+var devUserRoles = map[string][]string{"testuser": {"app-user"}}
+
 // setup picks the engine named by ENGINE and the token checker that goes
 // with it. getenv is os.Getenv, passed in for tests.
-func setup(getenv func(string) string) (identity.Engine, server.Authenticator, map[string]server.Check, error) {
+//
+// With ENGINE=memory and no OIDC_ISSUER, everything runs on the own core:
+// logins go to the own OpenID provider, the API trusts its tokens directly,
+// and the dev users are seeded with the realm's roles (the demo setup).
+func setup(getenv func(string) string, op *oidc.Provider) (identity.Engine, server.Authenticator, map[string]server.Check, error) {
 	get := func(k, def string) string {
 		if v := getenv(k); v != "" {
 			return v
@@ -166,12 +177,26 @@ func setup(getenv func(string) string) (identity.Engine, server.Authenticator, m
 	checks := map[string]server.Check{}
 	switch engine := get("ENGINE", "memory"); engine {
 	case "memory":
-		e := memory.New(memory.Config{})
-		var auth server.Authenticator = noTokens{}
 		if iss := getenv("OIDC_ISSUER"); iss != "" {
-			auth = &server.UserInfoAuth{Issuer: iss}
+			return memory.New(memory.Config{Roles: RealmRoles}), &server.UserInfoAuth{Issuer: iss}, checks, nil
 		}
-		return e, auth, checks, nil
+		if op == nil {
+			return memory.New(memory.Config{Roles: RealmRoles}), noTokens{}, checks, nil
+		}
+		e := memory.New(memory.Config{
+			AuthorizationEndpoint: op.Metadata().AuthorizationEndpoint,
+			ClientID:              get("LOGIN_CLIENT_ID", "iam-web-app"),
+			Roles:                 RealmRoles,
+		})
+		if lister, ok := op.Users().(interface{ All() []oidc.User }); ok {
+			for _, u := range lister.All() {
+				if err := e.Seed(identity.User{ID: u.Sub, Username: u.Username, Email: u.Email,
+					FirstName: u.GivenName, LastName: u.FamilyName, Enabled: true}, devUserRoles[u.Username]...); err != nil {
+					return nil, nil, nil, err
+				}
+			}
+		}
+		return e, ownTokens{op}, checks, nil
 	case "keycloak":
 		cfg := keycloak.Config{
 			BaseURL:           getenv("KEYCLOAK_URL"),
@@ -191,6 +216,18 @@ func setup(getenv func(string) string) (identity.Engine, server.Authenticator, m
 	default:
 		return nil, nil, nil, fmt.Errorf("ENGINE must be memory or keycloak, not %q", engine)
 	}
+}
+
+// ownTokens accepts access tokens the own OpenID provider issued, checked
+// in-process, and reports every failure as unauthenticated.
+type ownTokens struct{ op *oidc.Provider }
+
+func (o ownTokens) Subject(ctx context.Context, token string) (string, error) {
+	sub, err := o.op.Subject(ctx, token)
+	if err != nil {
+		return "", &identity.Error{Code: identity.CodeUnauthenticated, Message: "the access token is invalid, expired or revoked", Err: err}
+	}
+	return sub, nil
 }
 
 // noTokens rejects every token: the memory engine has no OpenID provider
@@ -257,7 +294,8 @@ func newProvider(ctx context.Context, log *slog.Logger, getenv func(string) stri
 			*dst = d
 		}
 	}
-	return oidc.New(oidc.Config{Issuer: iss, Keys: km, Clients: clients, Users: users, Store: store})
+	return oidc.New(oidc.Config{Issuer: iss, Keys: km, Clients: clients, Users: users, Store: store,
+		CORSOrigins: strings.Split(envOr("CORS_ORIGINS", "http://localhost:5173"), ",")})
 }
 
 // rotationPolicy reads KEY_ROTATE_AFTER and KEY_OVERLAP.

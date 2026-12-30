@@ -47,8 +47,9 @@ services:
       ISSUER: http://localhost:8081
       # Temporary sign-in for the own provider until P2 (same test user as the Keycloak realm).
       DEV_USERS: testuser:Test@1234
-      # memory (default) needs nothing else. The web app needs keycloak:
-      #   ENGINE=keycloak docker compose -f infra/docker/docker-compose.local.yml up
+      # memory (default): the own engine and own OpenID provider, nothing else needed.
+      # keycloak: ENGINE=keycloak docker compose -f infra/docker/docker-compose.local.yml up
+      # To run the web app on the own core, add -f infra/docker/docker-compose.own-core.yml.
       ENGINE: ${ENGINE:-memory}
       KEYCLOAK_URL: http://keycloak:8080
       KEYCLOAK_PUBLIC_URL: http://localhost:8080

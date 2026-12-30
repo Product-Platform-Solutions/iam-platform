@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,7 +17,7 @@ import (
 func env(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
 
 func TestSetup(t *testing.T) {
-	e, auth, checks, err := setup(env(nil))
+	e, auth, checks, err := setup(env(nil), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +30,7 @@ func TestSetup(t *testing.T) {
 
 	e, auth, checks, err = setup(env(map[string]string{
 		"ENGINE": "keycloak", "KEYCLOAK_URL": "http://keycloak:8080/", "KEYCLOAK_ADMIN_CLIENT_SECRET": "s",
-	}))
+	}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +47,7 @@ func TestSetupRejects(t *testing.T) {
 		"unknown engine":       {"ENGINE": "ldap"},
 		"keycloak without URL": {"ENGINE": "keycloak"},
 	} {
-		if _, _, _, err := setup(env(m)); err == nil {
+		if _, _, _, err := setup(env(m), nil); err == nil {
 			t.Errorf("%s: no error", name)
 		}
 	}
@@ -119,5 +120,34 @@ func TestSessionSettings(t *testing.T) {
 		if _, err := newProvider(ctx, log, env(m)); err == nil {
 			t.Errorf("%v accepted", m)
 		}
+	}
+}
+
+// The demo setup: ENGINE=memory without OIDC_ISSUER runs on the own core.
+func TestSetupOwnCore(t *testing.T) {
+	ctx := context.Background()
+	op, err := newProvider(ctx, slog.New(slog.DiscardHandler), env(map[string]string{"DEV_USERS": "testuser:Test@1234"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, auth, _, err := setup(env(nil), op)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start, err := e.StartLogin(ctx, identity.LoginRequest{RedirectURI: "http://localhost:5173/", State: "state-0123456789abcdef", Nonce: "nonce-0123456789abcdef",
+		CodeChallenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", CodeChallengeMethod: "S256", Scope: "openid profile email"})
+	if err != nil || !strings.HasPrefix(start.AuthorizationURL, "http://localhost:8081/oauth2/authorize?") || !strings.Contains(start.AuthorizationURL, "client_id=iam-web-app") {
+		t.Fatalf("login start %v %v", start, err)
+	}
+	users := op.Users().(interface{ All() []oidc.User }).All()
+	if len(users) != 1 {
+		t.Fatalf("users %v", users)
+	}
+	roles, err := e.UserRoles(ctx, users[0].Sub)
+	if err != nil || len(roles) != 1 || roles[0] != "app-user" {
+		t.Fatalf("testuser roles %v %v", roles, err)
+	}
+	if _, err := auth.Subject(ctx, "not-a-token"); identity.CodeOf(err) != identity.CodeUnauthenticated {
+		t.Errorf("bad token: %v", err)
 	}
 }

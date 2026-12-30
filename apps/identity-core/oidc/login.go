@@ -137,18 +137,21 @@ func (p *Provider) login(w http.ResponseWriter, r *http.Request) {
 }
 
 var loginTmpl = template.Must(template.New("login").Parse(`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Sign in</title>
+<html lang="en"><head><meta charset="utf-8"><title>Sign in · IAM Platform</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<style>body{font-family:system-ui,sans-serif;max-width:22rem;margin:4rem auto;padding:0 1rem}label,input,button{display:block;width:100%;box-sizing:border-box}input{margin:.25rem 0 1rem;padding:.5rem}button{padding:.6rem}.err{color:#b00020}</style>
+` + pageStyle + `
 </head><body><main>
-<h1>Sign in</h1><p>to continue to <strong>{{.Client}}</strong></p>
+` + brandLine + `
+<h1>Sign in</h1><p class="sub">to continue to <strong>{{.Client}}</strong></p>
 {{if .Error}}<p class="err" role="alert">{{.Error}}</p>{{end}}
 <form method="post" action="{{.Action}}">
 <input type="hidden" name="login" value="{{.Handle}}">
 <label for="username">Username</label><input id="username" name="username" type="text" autocomplete="username" value="{{.Username}}" required autofocus>
 <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required>
 <button type="submit">Sign in</button>
-</form></main></body></html>
+</form>
+<footer>OpenID Connect · PKCE S256 · standard library only</footer>
+</main></body></html>
 `))
 
 func (p *Provider) loginPage(w http.ResponseWriter, status int, handle, client, username, msg string) {
@@ -158,3 +161,24 @@ func (p *Provider) loginPage(w http.ResponseWriter, status int, handle, client, 
 		"Action": p.cfg.Issuer.Path() + PathLogin, "Handle": handle, "Client": client, "Username": username, "Error": msg,
 	})
 }
+
+// pageStyle and brandLine are shared by every page the provider renders,
+// so sign-in, errors, confirmation and sign-out look like one product.
+const pageStyle = `<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f6f4,#0f1513);--card:light-dark(#fff,#17201d);--ink:light-dark(#10201c,#e8efe9);--muted:light-dark(#55665f,#9bb0a6);--line:light-dark(#d5dfda,#2c3a35);--brand:#00463c;--err:#b3261e}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;padding:24px}
+main{width:100%;max-width:380px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:32px 28px;box-shadow:0 10px 30px rgba(0,0,0,.06)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:14px;color:var(--muted);margin-bottom:22px}
+.brand span{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--brand);color:#fff;font-size:15px}
+h1{font-size:24px;margin:0 0 4px}
+p.sub{margin:0 0 22px;color:var(--muted);font-size:15px}
+label{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
+input{display:block;width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;margin-bottom:16px}
+input:focus{outline:3px solid color-mix(in srgb,var(--brand) 35%,transparent);border-color:var(--brand)}
+button{width:100%;font:inherit;font-weight:600;padding:12px;border:0;border-radius:8px;background:var(--brand);color:#fff;cursor:pointer;margin-top:4px}
+.err{color:var(--err);background:color-mix(in srgb,var(--err) 10%,transparent);border-radius:8px;padding:10px 12px;font-size:14px;margin:0 0 16px}
+footer{margin-top:20px;font-size:12.5px;color:var(--muted);text-align:center}
+</style>`
+
+const brandLine = `<div class="brand"><span aria-hidden="true">◆</span>IAM Platform · own identity core</div>`

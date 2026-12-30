@@ -129,15 +129,15 @@ func (p *Provider) parseLogoutHint(raw string) *logoutHint {
 }
 
 var messageTmpl = template.Must(template.New("msg").Parse(`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Signed out</title>
-<meta name="viewport" content="width=device-width, initial-scale=1"></head>
-<body><main><h1>{{.}}</h1></main></body></html>
+<html lang="en"><head><meta charset="utf-8"><title>Signed out · IAM Platform</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">` + pageStyle + `</head>
+<body><main>` + brandLine + `<h1>{{.}}</h1><p class="sub">Your session has ended and its tokens no longer work.</p></main></body></html>
 `))
 
 var confirmTmpl = template.Must(template.New("confirm").Parse(`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Sign out</title>
-<meta name="viewport" content="width=device-width, initial-scale=1"></head>
-<body><main><h1>Sign out?</h1>
+<html lang="en"><head><meta charset="utf-8"><title>Sign out · IAM Platform</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">` + pageStyle + `</head>
+<body><main>` + brandLine + `<h1>Sign out?</h1><p class="sub">An application asked to end your session.</p>
 <form method="post" action="{{.Action}}">
 <input type="hidden" name="confirm" value="{{.Confirm}}">
 {{range $k, $v := .Keep}}<input type="hidden" name="{{$k}}" value="{{$v}}">{{end}}

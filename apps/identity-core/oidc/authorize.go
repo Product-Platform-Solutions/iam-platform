@@ -116,9 +116,10 @@ func withQuery(uri string, v url.Values) string {
 }
 
 var errorTmpl = template.Must(template.New("error").Parse(`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Sign-in error</title>
-<meta name="viewport" content="width=device-width, initial-scale=1"></head>
-<body><main><h1>Sign-in error</h1><p>{{.}}</p></main></body></html>
+<html lang="en"><head><meta charset="utf-8"><title>Sign-in error · IAM Platform</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">` + pageStyle + `</head>
+<body><main>` + brandLine + `<h1>Sign-in error</h1><p class="err" role="alert">{{.}}</p>
+<p class="sub">Nothing was sent to the application. Go back to it and try again.</p></main></body></html>
 `))
 
 // errorPage shows an error to the user without redirecting.

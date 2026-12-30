@@ -55,6 +55,34 @@ func (e *Engine) record(t identity.AuditEventType, userID string, details map[st
 	e.audit = append(e.audit, identity.AuditEvent{ID: newID(), Time: e.cfg.Now().UTC(), Type: t, UserID: userID, Details: details})
 }
 
+// Seed adds a user with a fixed ID (for example the subject an OpenID
+// provider gives them) and the roles named, which must exist. It is for
+// start-up data, not for the API.
+func (e *Engine) Seed(u identity.User, roles ...string) error {
+	if u.ID == "" || u.Username == "" {
+		return identity.Errorf(identity.CodeInvalidArgument, "a seeded user needs an ID and a username")
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if _, ok := e.users[u.ID]; ok {
+		return identity.Errorf(identity.CodeConflict, "user %s already exists", u.ID)
+	}
+	set := map[string]bool{}
+	for _, r := range roles {
+		if !slices.Contains(e.cfg.Roles, r) {
+			return identity.Errorf(identity.CodeInvalidArgument, "role %q does not exist", r)
+		}
+		set[r] = true
+	}
+	if u.CreatedAt.IsZero() {
+		u.CreatedAt = e.cfg.Now().UTC()
+	}
+	e.users[u.ID] = u
+	e.roles[u.ID] = set
+	e.record(identity.EventUserCreated, u.ID, map[string]string{"username": u.Username, "source": "seed"})
+	return nil
+}
+
 // CreateUser implements identity.Engine.
 func (e *Engine) CreateUser(_ context.Context, in identity.NewUser) (identity.User, error) {
 	if err := in.Validate(); err != nil {
