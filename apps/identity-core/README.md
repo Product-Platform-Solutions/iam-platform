@@ -27,7 +27,7 @@ CI (`.github/workflows/identity-core.yml`) checks the standard-library-only rule
 | Endpoint | Path | Story |
 |---|---|---|
 | Discovery | `/.well-known/openid-configuration`, `/.well-known/oauth-authorization-server` (appended and RFC 8414 inserted form) | #107 |
-| Authorization | `/oauth2/authorize` | #123, #127, #131 (planned) |
+| Authorization | `/oauth2/authorize` (GET and POST): exact redirect URIs, PKCE S256 required, code flow only; sign-in comes with #131 | #123, #127, #131 |
 | Token | `/oauth2/token` | #136, #141, #145, #149 (planned) |
 | UserInfo | `/oauth2/userinfo` | #153 (planned) |
 | JWKS | `/oauth2/jwks`: public, `Cache-Control: public, max-age=300`, strong ETag (`If-None-Match` gives 304) | #115 |
