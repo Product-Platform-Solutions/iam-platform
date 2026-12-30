@@ -68,11 +68,16 @@ func (s *Store) UseRefresh(tok, clientID string, narrower []string, now time.Tim
 	if sess, ok := s.sessions[f.SessionID]; !ok || sess == nil {
 		return Family{}, "", errRefreshRevoked // bound to its session
 	}
+	if f.current != k {
+		// Reuse of a rotated-out token: either the client or an attacker
+		// holds a stolen copy. Revoke the whole family, so the newer token
+		// stops working too (RFC 9700 4.14.2; sub-task #151). This is
+		// checked before the client, since any replay is the signal.
+		s.revoked[f.ID] = now
+		return Family{}, "", errRefreshSuperseded
+	}
 	if f.ClientID != clientID {
 		return Family{}, "", errRefreshClient
-	}
-	if f.current != k {
-		return Family{}, "", errRefreshSuperseded
 	}
 	for _, sc := range narrower {
 		if !slices.Contains(f.Scopes, sc) {

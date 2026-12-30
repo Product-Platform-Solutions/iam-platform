@@ -45,7 +45,7 @@ Sign-in (#131): a temporary password check until P2. `DEV_USERS` (`user:password
 
 Client authentication (#141): public clients send `client_id` only; confidential clients use the method they registered, `client_secret_basic` (default, RFC 6749 2.3.1 encoding) or `client_secret_post`, never both. Secrets are generated (`oidc.NewClientSecret`) and only their SHA-256 is stored.
 
-Refresh tokens (#145): every code exchange starts a family (its ID is the code's grant ID). Tokens are opaque 256-bit values stored only as SHA-256, bound to the client and the browser session, rotated on every use (the used one stops working), and the family lives at most 12 hours. A refresh may ask for a narrower scope; a broader one is `invalid_scope` and does not use the token up.
+Refresh tokens (#145): every code exchange starts a family (its ID is the code's grant ID). Tokens are opaque 256-bit values stored only as SHA-256, bound to the client and the browser session, rotated on every use (the used one stops working; replaying a used one revokes the whole family, #149), and the family lives at most 12 hours. A refresh may ask for a narrower scope; a broader one is `invalid_scope` and does not use the token up.
 
 Rotation (#119): a job checks hourly. When the signing key is older than `KEY_ROTATE_AFTER` (default 720h) a new key takes over signing and the old one is retired; the retired key stays in the JWKS for `KEY_OVERLAP` (default 24h, at least 1h, which outlasts the 5-minute JWKS cache and every token signed before the rotation) and is then deleted.
 
